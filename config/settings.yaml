@@ -1,0 +1,58 @@
+# パイプライン全体設定
+# パス・対象期間・出力形式をここで一元管理。実データ到着後はパスのみ差し替える。
+
+paths:
+  # 受領用HDD（特許庁バルクデータの生データ置き場）。実データ到着後はHDDのパスに変更。
+  hdd_raw: "data/sample/hdd_raw"
+  # 作業用SSDの中間ファイル（Parquet=「SSDへ圧縮」）置き場。
+  ssd_work: "data/work"
+  # 分析CSVの出力先。
+  output: "output"
+
+# 対象期間（出願年ベース）。既定は過去15年分＝2011年〜。
+period:
+  start_year: 2011
+  end_year: 2025
+
+# 対象権利種別。既定は特許のみ（実用新案は除外）。
+# 将来 実用新案を足す場合は ["patent", "utility_model"] とする。
+doc_types:
+  - patent
+
+# 分野（技術セグメント）メンバーシップの判定方法。分野定義は config/fields.yaml。
+#   primary: 筆頭分類(主分類)が分野コードに前方一致する特許＝その分野（既定・狭め）
+#   any    : 付与された全IPC/FIのいずれかが一致すればメンバー（広め）
+field_match: primary
+
+# チャンク処理設定（メモリ8GB以内で回すため）
+# ※チャンク境界は「更新日フォルダ単位(標準データ) / XMLファイル単位(整理標準化)」で固定。
+#   これが取込台帳(manifest)の二重取込防止キー粒度も兼ねる。将来ファイル数バッチ化する場合は
+#   parsers 側で束ねる（settings に効かないノブは置かない方針）。
+processing:
+  # true のとき tag/analyze の Polars collect を streaming エンジン(アウトオブコア寄り)で実行。
+  # 重い集計の一部は DuckDB でParquetを直接SQL集計する（8GB制約向け）。
+  streaming: true
+
+# 技術ポートフォリオ指標(portfolio)の設定
+portfolio:
+  # CAGR(年平均成長率)を測る直近年数。データ範囲に応じて内部でクランプする。
+  cagr_years: 5
+
+# 個人依存度(発明者)の可視化設定
+inventor:
+  # パレート図の対象会社ID。空なら集中度(cr3)が最大の社を自動選択。
+  pareto_company: ""
+
+# 出力形式
+output_format:
+  # Excel の文字化け防止のため UTF-8 BOM 付きCSV。
+  encoding: "utf-8-sig"
+  # Googleスプレッドシート出力（スタブ。既定は無効）。
+  gsheet_enabled: false
+
+# 明細書本文オンデマンド取得層（本番索引には本文を混ぜない。ローカル専用）。
+# type: null(未接続/既定) | hdd(別HDDの全文) | api(JPO/商用API) ※hdd/apiは将来実装。
+docstore:
+  type: "null"
+  path: ""              # type=hdd 時の別HDD全文パス（想定）
+  cache_dir: "data/work/fulltext_cache"   # SSD側の本文キャッシュ先

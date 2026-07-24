@@ -1,0 +1,108 @@
+# ★実データ到着時に直すのはこのファイルだけ★
+# 生データの「列名(TSV)」「タグ名(SGML/XML)」→ 正準フィールドの対応表。
+# パーサーはこの表を見て正準スキーマへ正規化するので、実ファイル仕様が判明したら
+# ここの右辺（raw側の名前）を実際の名前に書き換えれば、コード本体は無改修で動く。
+#
+# 正準スキーマ（軽量メタデータ）:
+#   application_number, application_date, publication_number, publication_date,
+#   registration_number, registration_date, applicant_names(list),
+#   ipc_codes(list), fi_codes(list), invention_title
+#   ※ *_year は application_date/publication_date から自動派生（列マッピング不要）
+
+# ----------------------------------------------------------------------------
+# 1) 特許情報標準データ（経過情報仕様）: 複数のTSVテーブルを出願番号でJOINする想定
+# ----------------------------------------------------------------------------
+standard_data:
+  # 生データの文字コード・区切り（実データに合わせて変更）
+  read:
+    separator: "\t"
+    encoding: "utf-8"
+
+  # テーブル群。file_glob は hdd_raw 配下の相対パターン。
+  # 各テーブルは join_key（＝出願番号に相当する列）で束ねる。
+  tables:
+    # (a) 出願情報テーブル：1出願=1行の基本情報
+    application:
+      file_glob: "standard_data/**/*application*.tsv"
+      join_key: app_num
+      columns:
+        app_num: application_number      # 右辺=正準 / 左辺=生の列名
+        app_date: application_date
+        pub_num: publication_number
+        pub_date: publication_date
+        reg_num: registration_number
+        reg_date: registration_date
+        title: invention_title
+        # 権利種別列があればここで doc_type にマップ（値は patent/utility_model 等に正規化推奨）。
+        # 明示すれば extract の権利種別フィルタが番号ヒューリスティックより優先して使う。
+        # doc_type_raw: doc_type
+
+    # (b) 出願人情報テーブル：1出願=複数行（出願人ごと）→ list に集約
+    applicant:
+      file_glob: "standard_data/**/*applicant*.tsv"
+      join_key: app_num
+      # multi=true: 複数行を join_key ごとに list へ畳み込む
+      multi: true
+      columns:
+        app_num: application_number
+        applicant_name: applicant_names    # → list[str]
+
+    # (c) 分類情報テーブル：1出願=複数行（分類ごと）→ IPC / FI を list に集約
+    classification:
+      file_glob: "standard_data/**/*classification*.tsv"
+      join_key: app_num
+      multi: true
+      # 主分類/筆頭フラグ列があれば primary_flag に生の列名を指定する。
+      # その行を各出願内で先頭へ並べ替え、tag の筆頭分類(ipc_primary/fi_primary)に採用する。
+      # 未指定なら「記載順の先頭」を筆頭とみなす（フォールバック）。
+      # primary_flag: primary_class_flag
+      columns:
+        app_num: application_number
+        ipc: ipc_codes                     # → list[str]
+        fi: fi_codes                       # → list[str]
+
+    # (d) 発明者情報テーブル：1出願=複数行（発明者ごと）→ list に集約
+    #     ※発明者名は個人依存度(キーパーソン)指標の内部処理に限定。公開Webでは実名を出さない。
+    inventor:
+      file_glob: "standard_data/**/*inventor*.tsv"
+      join_key: app_num
+      multi: true
+      columns:
+        app_num: application_number
+        inventor_name: inventor_names      # → list[str]
+
+# ----------------------------------------------------------------------------
+# 2) 整理標準化データ: SGML/XML（過去分 2002〜2019/9）
+# ----------------------------------------------------------------------------
+# 1レコード=1<patent-document>要素を想定。record_tag でレコード境界を判定し、
+# 各正準フィールドを XPath（lxml）で取り出す。list系はマッチ全件を集約。
+seiri_hyojunka:
+  file_glob: "seiri_hyojunka/**/*.xml"
+  encoding: "utf-8"
+  record_tag: "patent-document"
+  # 名前空間を使う実データでは xpath に接頭辞を付けて namespaces を定義する。
+  namespaces: {}
+  fields:
+    application_number: ".//application-number/text()"
+    application_date: ".//application-date/text()"
+    publication_number: ".//publication-number/text()"
+    publication_date: ".//publication-date/text()"
+    registration_number: ".//registration-number/text()"
+    registration_date: ".//registration-date/text()"
+    invention_title: ".//invention-title/text()"
+    # 権利種別タグがあれば doc_type にマップ（値は patent/utility_model 等に正規化推奨）。
+    # doc_type: ".//document-kind/text()"
+  list_fields:
+    applicant_names: ".//applicant/name/text()"
+    ipc_codes: ".//classification-ipc/text()"
+    fi_codes: ".//classification-fi/text()"
+    inventor_names: ".//inventor/name/text()"
+
+# ----------------------------------------------------------------------------
+# 日付の入力フォーマット候補（正準は YYYY-MM-DD に統一）
+# 実データが和暦や YYYYMMDD の場合はここに候補を足す。
+# ----------------------------------------------------------------------------
+date_formats:
+  - "%Y-%m-%d"
+  - "%Y%m%d"
+  - "%Y/%m/%d"

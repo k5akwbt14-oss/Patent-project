@@ -1,0 +1,45 @@
+# 分野（技術セグメント）taxonomy ＝ IPC/FI グルーピングによる「軸」定義。
+# 大企業は事業が多岐にわたるため、分野を選ぶとその分野に絞った各グラフ/CSVが出る。
+#
+# ★ユーザーが後で粒度・命名・コードを自由に調整する前提★
+#   - field_id: 内部ID（出力ディレクトリ名・CLI指定に使う。半角英数字/アンダースコア）
+#   - name    : 表示名（グラフ/CSVのメタに入る。将来Webのドロップダウン表示名）
+#   - scheme  : ipc | fi | both（メンバーシップ判定にどの分類を見るか）
+#   - codes   : IPC/FI の接頭辞リスト（前方一致。セクション1桁〜サブクラス4桁〜メイングループも可）
+#
+# メンバーシップの既定は「筆頭分類(主分類)が codes に前方一致＝その分野」。
+# settings.yaml の field_match: any にすると、付与された全IPC/FIのいずれか一致でメンバー。
+#
+# 下記は化学系5社（住友化学/日東電工/東レ/富士フイルム/三井化学）向けの妥当なseed。
+# 実データ・関心に合わせて増減・命名変更してよい。
+
+fields:
+  - field_id: secondary_battery
+    name: 二次電池
+    scheme: ipc
+    codes: [H01M]                    # 電池・蓄電
+
+  - field_id: semiconductor_electronic
+    name: 半導体・電子材料
+    scheme: both
+    codes: [H01L, C09]               # 半導体素子 / 各種材料(接着剤・塗料等)
+
+  - field_id: display_optical_film
+    name: ディスプレイ・光学フィルム
+    scheme: both
+    codes: [G02F, G02B, C09K]        # 液晶・光学 / 光学素子 / 液晶材料等
+
+  - field_id: pharma_agro
+    name: 医薬・農薬
+    scheme: ipc
+    codes: [A61K, A01N]              # 医薬製剤 / 農薬
+
+  - field_id: catalyst_process
+    name: 触媒・化学プロセス
+    scheme: ipc
+    codes: [B01J, C07]               # 触媒・化学工学 / 有機化学
+
+  - field_id: polymer_resin
+    name: 高分子・樹脂
+    scheme: ipc
+    codes: [C08]                     # 高分子化合物・樹脂
