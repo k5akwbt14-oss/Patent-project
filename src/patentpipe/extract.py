@@ -29,6 +29,13 @@ import polars as pl
 from . import CANONICAL_FIELDS
 from .config import Settings, load_field_map
 from .parsers import PARSERS
+from .runtime import (
+    Progress,
+    atomic_write_bytes,
+    atomic_write_parquet,
+    check_disk_space,
+    check_memory,
+)
 
 _UNKNOWN_PART = "unknown"
 
@@ -51,13 +58,23 @@ def load_manifest(settings: Settings) -> dict:
 
 
 def save_manifest(settings: Settings, manifest: dict) -> None:
-    p = manifest_path(settings)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    """台帳を原子的に保存する。
+
+    数時間の処理の途中でKillされても台帳が壊れないこと（＝再開できること）が
+    3TB処理では死活問題なので、書きかけを絶対に残さない。
+    """
+    atomic_write_bytes(
+        manifest_path(settings),
+        json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8"),
+    )
 
 
 def _ingested_keys(manifest: dict) -> set[str]:
-    return {e["chunk_key"] for e in manifest.get("entries", [])}
+    """取込済みチャンクのキー集合。失敗した記録は含めない（次回リトライされる）。"""
+    return {
+        e["chunk_key"] for e in manifest.get("entries", [])
+        if e.get("status", "ok") == "ok"
+    }
 
 
 # --- 抽出本体 ------------------------------------------------------------
@@ -66,20 +83,33 @@ def extract(
     settings: Settings | None = None,
     mode: str = "full",
     sources: list[str] | None = None,
+    resume: bool = False,
 ) -> Path:
     """全パーサを実行し、正準Parquet(パーティション分割)へ upsert する。
 
     mode="full": canonical と manifest をクリアして全件構築。
     mode="diff": 既存を保ち、manifest 未取込チャンクだけを upsert マージ。
+    resume=True: full でも既存を消さず、台帳の未取込チャンクから**再開**する。
+                 数時間かかる初回構築が途中で落ちた時に、頭からやり直さないため。
+
+    途中で1チャンクが壊れていても全体は止めない（失敗を台帳に記録して次へ進み、
+    最後にまとめて報告する）。失敗チャンクは次回実行で自動的に再試行される。
+
     戻り値: canonical ディレクトリのパス。
     """
     settings = settings or Settings.load()
     field_map = load_field_map()
     sources = sources or list(PARSERS.keys())
+    proc = settings.raw.get("processing", {}) or {}
 
     out_dir = canonical_dir(settings)
 
-    if mode == "full":
+    # 開始前チェック: 数時間走ってからディスクフルで死ぬのを防ぐ
+    warn = check_disk_space(settings.ssd_work, float(proc.get("min_free_gb", 20)))
+    if warn:
+        print(f"[extract] ▲ {warn}")
+
+    if mode == "full" and not resume:
         if out_dir.exists():
             shutil.rmtree(out_dir)
         if manifest_path(settings).exists():
@@ -87,51 +117,133 @@ def extract(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     manifest = load_manifest(settings)
+    manifest.setdefault("entries", [])
     already = _ingested_keys(manifest)
+    if resume and already:
+        print(f"[extract] 再開: 取込済み {len(already)} チャンクをスキップします。")
+
+    total = _count_chunks(settings, field_map, sources)
+    prog = Progress(f"extract:{mode}", total=total)
 
     ingested_chunks = 0
     upserted_rows = 0
     skipped = 0
+    failures: list[dict] = []
+    max_rss = float(proc.get("max_rss_gb", 6))
+    warned_memory = False
 
     for source in sources:
         parser = PARSERS[source](settings, field_map)
-        for chunk_key, chunk in parser.iter_chunks():
+        chunks = _iter_source(parser, source, failures)
+        for chunk_key, chunk in chunks:
             if chunk_key in already:
                 skipped += 1
+                prog.update(units=1)
                 continue  # 二重取込防止
 
-            chunk = _filter_period(chunk, settings)
-            chunk = _filter_doc_types(chunk, settings)
-            if chunk.height == 0:
-                # 空でも取込済みとして記録（再スキャン省略）
-                _record(manifest, chunk_key, source, 0, mode)
-                already.add(chunk_key)
-                continue
+            try:
+                chunk = _filter_period(chunk, settings)
+                chunk = _filter_doc_types(chunk, settings)
+                rows = chunk.height
+                if rows:
+                    upserted_rows += _upsert_partitions(out_dir, chunk)
+                    ingested_chunks += 1
+                # 空チャンクも取込済みとして記録（次回の再スキャンを省く）
+                _record(manifest, chunk_key, source, rows, mode)
+            except Exception as e:  # 1チャンクの破損で全体を落とさない
+                failures.append({"chunk_key": chunk_key, "source": source, "error": repr(e)})
+                _record(manifest, chunk_key, source, 0, mode, status="failed", error=repr(e))
+                print(f"\n[extract] ✕ チャンク失敗（続行します）: {chunk_key} — {e}")
+                rows = 0
 
-            n = _upsert_partitions(out_dir, chunk)
-            upserted_rows += n
-            ingested_chunks += 1
-            _record(manifest, chunk_key, source, chunk.height, mode)
             already.add(chunk_key)
+            # 台帳は1チャンクごとに確定させる（ここで落ちても次回は続きから）
+            save_manifest(settings, manifest)
+            prog.update(units=1, rows=rows)
 
+            if not warned_memory:
+                msg = check_memory(max_rss)
+                if msg:
+                    print(f"\n[extract] ▲ {msg}")
+                    warned_memory = True
+
+        # パーサが読めなかったチャンク（破損ファイル等）も台帳に失敗として残す
+        for f in getattr(parser, "failed_chunks", []):
+            _record(manifest, f["chunk_key"], source, 0, mode,
+                    status="failed", error=f["error"])
+            failures.append({"source": source, **f})
+        if getattr(parser, "failed_chunks", None):
+            save_manifest(settings, manifest)
+
+    manifest["last_run"] = {
+        "mode": mode, "resume": resume,
+        "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "ingested_chunks": ingested_chunks, "upserted_rows": upserted_rows,
+        "skipped": skipped, "failed": len(failures),
+        "elapsed_sec": round(prog.elapsed, 1),
+    }
     save_manifest(settings, manifest)
+
+    prog.done()
     print(
-        f"[extract:{mode}] 取込チャンク {ingested_chunks} / upsert {upserted_rows} 行 / "
-        f"スキップ(取込済) {skipped} -> {out_dir}"
+        f"[extract:{mode}] 取込チャンク {ingested_chunks} / upsert {upserted_rows:,} 行 / "
+        f"スキップ(取込済) {skipped} / 失敗 {len(failures)} -> {out_dir}"
     )
+    if failures:
+        print("[extract] 失敗チャンク（次回実行で自動リトライされます）:")
+        for f in failures[:10]:
+            print(f"    - {f['chunk_key']}: {f['error']}")
+        if len(failures) > 10:
+            print(f"    … 他 {len(failures) - 10} 件（詳細は ingested_manifest.json）")
     return out_dir
 
 
-def _record(manifest: dict, chunk_key: str, source: str, rows: int, mode: str) -> None:
-    manifest["entries"].append(
-        {
-            "chunk_key": chunk_key,
-            "source": source,
-            "rows": rows,
-            "mode": mode,
-            "ingested_at": datetime.now(timezone.utc).isoformat(),
-        }
-    )
+def _iter_source(parser, source: str, failures: list[dict]):
+    """パーサのチャンク列挙を例外から守る最後の砦。
+
+    パーサ側は note_failure() で1チャンクずつ飛ばす作りだが、それでも
+    列挙自体が落ちることはある（設定不備・想定外のレイアウト等）。
+    その場合は**そのソースだけ**を打ち切り、他ソースの取り込みは続行する。
+    """
+    it = parser.iter_chunks()
+    while True:
+        try:
+            yield next(it)
+        except StopIteration:
+            return
+        except Exception as e:
+            failures.append({
+                "chunk_key": f"<{source}: 列挙中断>", "source": source, "error": repr(e),
+            })
+            print(f"\n[extract] ✕ {source} の読み取りを中断しました（他ソースは続行）: {e}")
+            return
+
+
+def _count_chunks(settings: Settings, field_map: dict, sources: list[str]) -> int | None:
+    """進捗のETA用に総チャンク数を数える（数えられないパーサがあれば None）。"""
+    total = 0
+    for source in sources:
+        parser = PARSERS[source](settings, field_map)
+        n = getattr(parser, "count_chunks", lambda: None)()
+        if n is None:
+            return None
+        total += n
+    return total
+
+
+def _record(manifest: dict, chunk_key: str, source: str, rows: int, mode: str,
+            status: str = "ok", error: str | None = None) -> None:
+    entry = {
+        "chunk_key": chunk_key,
+        "source": source,
+        "rows": rows,
+        "mode": mode,
+        "status": status,
+        "ingested_at": datetime.now(timezone.utc).isoformat(),
+    }
+    if error:
+        entry["error"] = error
+    manifest["entries"].append(entry)
 
 
 # --- パーティション upsert -----------------------------------------------
@@ -155,7 +267,9 @@ def _upsert_partitions(out_dir: Path, chunk: pl.DataFrame) -> int:
         pdir.mkdir(parents=True, exist_ok=True)
         pfile = pdir / "data.parquet"
         merged = _upsert_frame(pfile, sub)
-        merged.write_parquet(pfile, compression="zstd")
+        # 原子的に差し替える。書き込み中にKillされても既存パーティションは壊れない
+        # （Parquetは途中まで書かれると全体が読めなくなるため、ここは必ず atomic）。
+        atomic_write_parquet(merged, pfile)
         total += sub.height
     return total
 

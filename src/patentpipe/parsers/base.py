@@ -65,6 +65,17 @@ class BaseParser:
         self.date_formats: list[str] = field_map.get(
             "date_formats", ["%Y-%m-%d", "%Y%m%d", "%Y/%m/%d"]
         )
+        # 読めなかったチャンク（破損ファイル等）。extract がここを回収して
+        # 台帳に「失敗」として記録し、次回実行で自動リトライさせる。
+        self.failed_chunks: list[dict[str, str]] = []
+
+    def note_failure(self, chunk_key: str, error: Exception) -> None:
+        """1チャンクの読み取り失敗を記録する。**例外は投げ直さない**。
+
+        3TBのうち1ファイルが壊れているだけで全体が止まるのは、実運用では
+        単なる損失。壊れた分だけを飛ばして最後まで走り切り、後で報告する。
+        """
+        self.failed_chunks.append({"chunk_key": chunk_key, "error": repr(error)})
 
     def iter_chunks(self) -> Iterator[tuple[str, pl.DataFrame]]:
         """(chunk_key, 正準スキーマDataFrame) をチャンク単位で yield する。
@@ -73,6 +84,14 @@ class BaseParser:
         （更新日フォルダ or XMLファイルの相対パス）。サブクラスで実装。
         """
         raise NotImplementedError
+
+    def count_chunks(self) -> int | None:
+        """総チャンク数（進捗の残り時間表示用）。数えられなければ None。
+
+        数十時間級の処理では「あと何割か」が分からないこと自体が事故（中断判断が
+        できない）なので、安く数えられるパーサは必ず返すこと。
+        """
+        return None
 
     # -- 共通整形ヘルパ ----------------------------------------------------
 

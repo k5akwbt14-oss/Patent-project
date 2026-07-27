@@ -26,8 +26,8 @@ from pathlib import Path
 import polars as pl
 
 from .config import Settings, load_companies
-from .extract import load_canonical_lazy
 from .normalize import CompanyMatcher
+from .runtime import Progress, check_memory
 
 _TAGGED_SCHEMA = {
     "company_id": pl.Utf8,
@@ -38,6 +38,7 @@ _TAGGED_SCHEMA = {
     "publication_number": pl.Utf8,
     "publication_date": pl.Utf8,
     "publication_year": pl.Int64,
+    "registration_date": pl.Utf8,   # 出願→権利化リードタイム(grant_lead_time)が使う
     "ipc_codes": pl.List(pl.Utf8),
     "fi_codes": pl.List(pl.Utf8),
     "ipc_primary": pl.Utf8,
@@ -57,40 +58,105 @@ def tagged_path(settings: Settings) -> Path:
     return tagged_dir(settings) / "tagged.parquet"
 
 
+_SOURCE_COLUMNS = [
+    "application_number",
+    "application_date",
+    "application_year",
+    "publication_number",
+    "publication_date",
+    "publication_year",
+    "registration_date",
+    "applicant_names",
+    "ipc_codes",
+    "fi_codes",
+    "inventor_names",
+]
+
+
 def tag(settings: Settings | None = None) -> Path:
-    """正準Parquetに企業タグを付け、tagged.parquet を書き出す。"""
+    """正準Parquetに企業タグを付け、tagged.parquet を書き出す。
+
+    【メモリ設計】正準Parquetは出願年でパーティション分割されている。全件を一度に
+    メモリへ載せず、**パーティション（＝1出願年）ごとに処理して逐次書き出す**。
+    ピークメモリは「最大の1年分」で頭打ちになるので、15年分に増えても増加しない
+    （メモリ8GB想定の開発機で実データを回すための肝）。
+    名寄せ結果は年をまたいでキャッシュし、同じ出願人名を何度も判定しない。
+    """
     settings = settings or Settings.load()
     companies = load_companies()
     matcher = CompanyMatcher(companies)
     id2name = {c.company_id: c.name for c in companies}
 
-    lz = load_canonical_lazy(settings).select(
-        [
-            "application_number",
-            "application_date",
-            "application_year",
-            "publication_number",
-            "publication_date",
-            "publication_year",
-            "applicant_names",
-            "ipc_codes",
-            "fi_codes",
-            "inventor_names",
-        ]
-    )
-    # settings.streaming に応じてエンジンを切替（true=アウトオブコア寄りの streaming）
-    engine = "streaming" if settings.streaming else "in-memory"
-    df = lz.collect(engine=engine)
-
+    parts = _canonical_parts(settings)
     out_dir = tagged_dir(settings)
     if out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    if df.height == 0:
-        empty = pl.DataFrame(schema=_TAGGED_SCHEMA)
-        empty.write_parquet(tagged_path(settings), compression="zstd")
+    if not parts:
+        pl.DataFrame(schema=_TAGGED_SCHEMA).write_parquet(
+            tagged_path(settings), compression="zstd")
         return tagged_path(settings)
+
+    stage = out_dir / "_parts"
+    stage.mkdir(parents=True, exist_ok=True)
+    name_cache: dict[str, str | None] = {}
+    prog = Progress("tag", total=len(parts))
+    written: list[Path] = []
+    total_rows = 0
+
+    for i, part in enumerate(parts):
+        df = pl.read_parquet(part, columns=_SOURCE_COLUMNS)
+        tagged = _tag_frame(df, matcher, id2name, name_cache)
+        if tagged.height:
+            p = stage / f"part-{i:05d}.parquet"
+            tagged.write_parquet(p, compression="zstd")
+            written.append(p)
+            total_rows += tagged.height
+        prog.update(units=1, rows=df.height)
+    prog.done()
+
+    if not written:
+        pl.DataFrame(schema=_TAGGED_SCHEMA).write_parquet(
+            tagged_path(settings), compression="zstd")
+        print("[tag] 対象企業に該当する出願人が見つかりませんでした。")
+        shutil.rmtree(stage, ignore_errors=True)
+        return tagged_path(settings)
+
+    # 逐次書き（sink）で1本にまとめる。ここでも全件はメモリに載せない。
+    final = tagged_path(settings)
+    tmp = final.with_name(f".{final.name}.tmp")
+    pl.scan_parquet(written).sink_parquet(tmp, compression="zstd")
+    import os
+
+    os.replace(tmp, final)
+    shutil.rmtree(stage, ignore_errors=True)
+
+    n_companies = pl.scan_parquet(final).select(
+        pl.col("company_id").n_unique()).collect().item()
+    print(f"[tag] {total_rows:,} 行（特許×該当社）/ {n_companies} 社 -> {final}")
+    msg = check_memory(float((settings.raw.get("processing", {}) or {}).get("max_rss_gb", 6)))
+    if msg:
+        print(f"[tag] ▲ {msg}")
+    return final
+
+
+def _canonical_parts(settings: Settings) -> list[Path]:
+    """正準Parquetのパーティションファイル一覧（出願年ごと）。"""
+    from .extract import canonical_dir
+
+    return sorted(canonical_dir(settings).glob("**/*.parquet"))
+
+
+def _tag_frame(
+    df: pl.DataFrame,
+    matcher: CompanyMatcher,
+    id2name: dict[str, str],
+    name_cache: dict[str, str | None],
+) -> pl.DataFrame:
+    """1パーティション分のフレームに企業タグを付ける（従来のロジックをそのまま切り出し）。"""
+    if df.height == 0:
+        return pl.DataFrame(schema=_TAGGED_SCHEMA)
 
     # 各特許に安定ID・出願人数・共同フラグ・筆頭分類を付与
     df = df.with_row_index("_pid").with_columns(
@@ -108,15 +174,15 @@ def tag(settings: Settings | None = None) -> Path:
         .drop_nulls("applicant_names")
         .rename({"applicant_names": "applicant_name"})
     )
+    # 名寄せ結果はパーティションをまたいでキャッシュ（同じ出願人名を何度も判定しない）
     distinct_names = exploded.select("applicant_name").unique().to_series().to_list()
-    name2cid = {nm: matcher.match_one(nm) for nm in distinct_names}
-    name2cid = {k: v for k, v in name2cid.items() if v is not None}
+    for nm in distinct_names:
+        if nm not in name_cache:
+            name_cache[nm] = matcher.match_one(nm)
+    name2cid = {nm: name_cache[nm] for nm in distinct_names if name_cache.get(nm)}
 
     if not name2cid:
-        empty = pl.DataFrame(schema=_TAGGED_SCHEMA)
-        empty.write_parquet(tagged_path(settings), compression="zstd")
-        print("[tag] 対象企業に該当する出願人が見つかりませんでした。")
-        return tagged_path(settings)
+        return pl.DataFrame(schema=_TAGGED_SCHEMA)
 
     map_df = pl.DataFrame(
         {"applicant_name": list(name2cid.keys()), "company_id": list(name2cid.values())}
@@ -129,7 +195,7 @@ def tag(settings: Settings | None = None) -> Path:
         .unique()
     )
 
-    tagged = (
+    return (
         pid_company.join(df.drop("applicant_names"), on="_pid", how="inner")
         .drop("_pid")
         .with_columns(
@@ -137,13 +203,6 @@ def tag(settings: Settings | None = None) -> Path:
         )
         .select(list(_TAGGED_SCHEMA.keys()))
     )
-
-    tagged.write_parquet(tagged_path(settings), compression="zstd")
-    n_companies = tagged.select("company_id").n_unique()
-    print(
-        f"[tag] {tagged.height} 行（特許×該当社）/ {n_companies} 社 -> {tagged_path(settings)}"
-    )
-    return tagged_path(settings)
 
 
 def load_tagged(settings: Settings) -> pl.DataFrame:

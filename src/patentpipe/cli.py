@@ -5,10 +5,14 @@
   python -m patentpipe.cli sample --with-diff      # 差分サンプルも生成
   python -m patentpipe.cli extract                 # 生データ→正準Parquet(初回フル)
   python -m patentpipe.cli extract --mode diff      # 差分だけ取り込み upsert マージ
+  python -m patentpipe.cli extract --resume         # 中断した初回構築を続きから再開
   python -m patentpipe.cli tag                     # 正準Parquet→企業タグ付きParquet
   python -m patentpipe.cli analyze [--field <id>]  # タグ付き→分析CSV（分野で絞れる）
   python -m patentpipe.cli viz [--field <id>]      # 分析結果→確認用グラフPNG
   python -m patentpipe.cli all [--field <id>]      # sample→extract→tag→analyze→viz 通し
+  python -m patentpipe.cli doctor [--strict]       # データ健診（欠損/矛盾/名寄せ/分野判定）
+  python -m patentpipe.cli houjin-import --source <csv|zip>  # 法人番号 全件データを索引化
+  python -m patentpipe.cli houjin-match            # 対象社の法人番号候補を出す
   python -m patentpipe.cli list-fields             # 定義済み分野(技術セグメント)の一覧
   python -m patentpipe.cli fetch-text              # ウォッチリストの本文取得(スタブ)
   python -m patentpipe.cli list                    # 登録済み指標の一覧
@@ -62,6 +66,59 @@ def cmd_viz(settings: Settings, field_id: str | None = None) -> None:
     )
 
 
+def cmd_doctor(settings: Settings, strict: bool = False) -> int:
+    """データ健診。欠損・矛盾・名寄せ・分野判定を診断し、監査用JSONを残す。
+
+    strict=True で「要対応」が1つでもあれば終了コード1（定期実行/CIで使う）。
+    """
+    from .quality import FAIL, render, run_doctor, write_report
+
+    rep = run_doctor(settings)
+    write_report(rep, settings)
+    print(render(rep, settings))
+    return 1 if (strict and rep.worst == FAIL) else 0
+
+
+def cmd_houjin_import(settings: Settings, source: str | None) -> int:
+    """国税庁 法人番号の全件データ（CSV/zip）をローカル索引に取り込む。"""
+    from .houjin import import_master
+
+    try:
+        import_master(settings, source)
+    except (FileNotFoundError, ValueError) as e:
+        print(f"[houjin] {e}")
+        return 1
+    return 0
+
+
+def cmd_houjin_match(settings: Settings) -> int:
+    """対象社の法人番号候補を出す（自動採用はしない）。"""
+    from .houjin import match_companies, to_yaml_snippet
+    import polars as pl
+
+    try:
+        cands = match_companies(settings)
+    except FileNotFoundError as e:
+        print(f"[houjin] {e}")
+        return 1
+    if not cands:
+        print("[houjin] 候補が見つかりませんでした。索引の列位置と社名を確認してください。")
+        return 1
+
+    df = pl.DataFrame([vars(c) for c in cands])
+    settings.output.mkdir(parents=True, exist_ok=True)
+    csv_path = settings.output / "houjin_candidates.csv"
+    with csv_path.open("w", encoding=settings.encoding, newline="") as f:
+        f.write(df.write_csv())
+    snippet = settings.output / "houjin_candidates.yaml"
+    snippet.write_text(to_yaml_snippet(cands), encoding="utf-8")
+
+    print(f"[houjin] 候補 {df.height} 件 -> {csv_path}")
+    print(f"[houjin] 反映用のYAML断片 -> {snippet}")
+    print("[houjin] 同名法人・関連会社が並ぶのが普通です。所在地を見て人が選んでください。")
+    return 0
+
+
 def cmd_list() -> None:
     from .analyze.registry import all_metrics
 
@@ -110,17 +167,43 @@ def cmd_fetch_text(settings: Settings) -> None:
     )
 
 
+def _ensure_utf8_stdout() -> None:
+    """Windows既定コンソール(cp932)で記号や一部文字が UnicodeEncodeError になるのを防ぐ。
+
+    処理が全部終わってから表示だけで落ちるのが最悪なので、入口で必ず UTF-8 にする。
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _ensure_utf8_stdout()
     parser = argparse.ArgumentParser(prog="patentpipe", description="特許メタデータ分析パイプライン")
     parser.add_argument(
         "command",
         choices=[
             "sample", "extract", "tag", "analyze", "viz", "all",
+            "doctor", "houjin-import", "houjin-match",
             "fetch-text", "list", "list-fields",
         ],
         help="実行するコマンド",
     )
+    parser.add_argument(
+        "--source", default=None,
+        help="houjin-import で読み込む全件CSV/zipのパス（既定=settings.yaml の houjin.master_csv）",
+    )
+    parser.add_argument(
+        "--strict", action="store_true",
+        help="doctor で「要対応」があれば終了コード1（定期実行/CI向け）",
+    )
     parser.add_argument("--mode", choices=["full", "diff"], default="full", help="extract のモード")
+    parser.add_argument(
+        "--resume", action="store_true",
+        help="extract full を中断地点から再開（既存の正準Parquetと台帳を消さない）",
+    )
     parser.add_argument("--with-diff", action="store_true", help="sample で差分サンプルも生成")
     parser.add_argument("--metrics", nargs="*", default=None, help="analyze で実行する指標名（既定=全て）")
     parser.add_argument("--field", default=None, help="分野ID(fields.yaml)。省略/all で全分野")
@@ -131,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "sample":
         _run_sample(with_diff=args.with_diff)
     elif args.command == "extract":
-        extract(settings, mode=args.mode)
+        extract(settings, mode=args.mode, resume=args.resume)
     elif args.command == "tag":
         tag(settings)
     elif args.command == "analyze":
@@ -144,6 +227,12 @@ def main(argv: list[str] | None = None) -> int:
         tag(settings)
         cmd_analyze(settings, field_id=args.field)
         cmd_viz(settings, field_id=args.field)
+    elif args.command == "doctor":
+        return cmd_doctor(settings, strict=args.strict)
+    elif args.command == "houjin-import":
+        return cmd_houjin_import(settings, args.source)
+    elif args.command == "houjin-match":
+        return cmd_houjin_match(settings)
     elif args.command == "fetch-text":
         cmd_fetch_text(settings)
     elif args.command == "list":

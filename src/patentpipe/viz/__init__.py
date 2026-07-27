@@ -20,12 +20,14 @@ from matplotlib import font_manager  # noqa: E402
 import polars as pl  # noqa: E402
 
 from ..config import Settings  # noqa: E402
+from . import style  # noqa: E402
 from .registry import VizContext, all_charts, register_chart  # noqa: E402
 
 # chart モジュールを import して登録を発火（新グラフはここに1行足すだけ）
 from . import timeseries_chart  # noqa: F401,E402
 from . import ipc_chart  # noqa: F401,E402
 from . import lead_time_chart  # noqa: F401,E402
+from . import grant_lead_time_chart  # noqa: F401,E402
 from . import portfolio  # noqa: F401,E402
 from . import inventor_chart  # noqa: F401,E402
 
@@ -72,7 +74,8 @@ def generate_figures(
     out_base を指定すると <out_base>/figures/ に保存（分野別出力の隔離に使う）。
     field_name はグラフ題への付記に使う。
     """
-    jp_ok = _setup_font()
+    style.apply_base_rc()  # 共通デザイン（色・罫線・凡例）。※font.family は触らない
+    jp_ok = _setup_font()  # 日本語フォント設定は rcParams 適用後に行う
     base = out_base or settings.output
     fig_dir = base / "figures"
     fig_dir.mkdir(parents=True, exist_ok=True)

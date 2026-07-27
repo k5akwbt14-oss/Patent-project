@@ -46,6 +46,8 @@ class Settings:
     doc_types: list[str]
     field_match: str
     portfolio_cagr_years: int
+    # 権利化リードタイム(grant_lead_time)の打ち切り扱いノブ。詳細は settings.yaml のコメント。
+    grant_lead_time: dict[str, Any]
     streaming: bool
     encoding: str
     gsheet_enabled: bool
@@ -70,6 +72,7 @@ class Settings:
             doc_types=list(raw.get("doc_types", ["patent"]) or ["patent"]),
             field_match=str(raw.get("field_match", "primary")).lower(),
             portfolio_cagr_years=int((raw.get("portfolio", {}) or {}).get("cagr_years", 5)),
+            grant_lead_time=dict(raw.get("grant_lead_time", {}) or {}),
             streaming=bool(proc.get("streaming", True)),
             encoding=str(outfmt.get("encoding", "utf-8-sig")),
             gsheet_enabled=bool(outfmt.get("gsheet_enabled", False)),

@@ -64,6 +64,10 @@ class StandardDataParser(BaseParser):
             chunks.append((str(parent), files_per_table))
         return chunks
 
+    def count_chunks(self) -> int | None:
+        """更新日フォルダ数＝総チャンク数（ファイル列挙のみで安く数えられる）。"""
+        return len(self._chunks())
+
     def _read_table(self, files: list[Path]) -> pl.DataFrame | None:
         if not files:
             return None
@@ -87,14 +91,21 @@ class StandardDataParser(BaseParser):
 
         root = self.settings.hdd_raw
         for chunk_key, files_per_table in self._chunks():
-            base_df = self._build_chunk(tables, files_per_table)
-            if base_df is not None and base_df.height > 0:
-                # chunk_key を hdd_raw 相対の安定キーにする
-                try:
-                    rel = str(Path(chunk_key).resolve().relative_to(root.resolve()))
-                except ValueError:
-                    rel = chunk_key
-                yield f"{self.source}:{rel}", self.finalize(base_df)
+            # chunk_key を hdd_raw 相対の安定キーにする
+            try:
+                rel = str(Path(chunk_key).resolve().relative_to(root.resolve()))
+            except ValueError:
+                rel = chunk_key
+            key = f"{self.source}:{rel}"
+            # 破損した更新日フォルダ1つで全体を止めない（記録して次へ）
+            try:
+                base_df = self._build_chunk(tables, files_per_table)
+                out = self.finalize(base_df) if (base_df is not None and base_df.height) else None
+            except Exception as e:
+                self.note_failure(key, e)
+                continue
+            if out is not None:
+                yield key, out
 
     def _build_chunk(
         self, tables: dict[str, Any], files_per_table: dict[str, list[Path]]

@@ -6,24 +6,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import polars as pl
-from matplotlib.colors import LinearSegmentedColormap
 
+from . import style as st
 from .registry import VizContext, register_chart
 
-# シーケンシャル単一色相（ブルー・明→暗）。量(構成比)向けの検証済みランプ。
-# 最も薄い step は「ほぼゼロ」を表し背景に溶ける。
-_SEQ_BLUE_STEPS = [
-    "#cde2fb", "#b7d3f6", "#9ec5f4", "#86b6ef", "#6da7ec", "#5598e7", "#3987e5",
-    "#2a78d6", "#256abf", "#1c5cab", "#184f95", "#104281", "#0d366b",
-]
-SEQ_BLUE = LinearSegmentedColormap.from_list("seq_blue", _SEQ_BLUE_STEPS)
-
-# テキスト用インク（系列色ではなく中立インクで数値を書く）
-_INK_DARK = "#1f2933"
-_INK_LIGHT = "#ffffff"
-_SURFACE = "#ffffff"
+# 色・インクは共通デザイン（style.py）から。ここでは別名だけ用意する。
+SEQ_BLUE = st.SEQ_BLUE_SOFT   # 量(構成比)向け 単一色相ブルー 明→暗（最暗端は抑える）
 
 # IPCセクション名（横軸の補足用）。jp_ok=False時は英語にフォールバック。
 IPC_SECTION_JP = {
@@ -71,12 +60,14 @@ def ipc_composition(ctx: VizContext) -> list[Path]:
         return []
 
     jp = ctx.jp_ok
-    companies = sorted(base.get_column("company_id").unique().to_list())
     sections = sorted(base.get_column("code").unique().to_list())
     id2name = {r[0]: r[1] for r in base.select(["company_id", "company_name"]).unique().iter_rows()}
+    # 行の並びは企業スロット順で固定（全グラフで同じ順に並べる＝読み手の記憶が効く）
+    companies = sorted(base.get_column("company_id").unique().to_list(), key=st.company_slot)
+    years = sorted(base.get_column("year").unique().to_list())
     paths = []
 
-    # (1) ヒートマップ: 全期間集計の company×section シェア
+    # ---- (1) ヒートマップ: 全期間集計の company×section シェア ----
     agg = base.group_by(["company_id", "code"]).agg(pl.col("count").sum().alias("c"))
     tot = agg.group_by("company_id").agg(pl.col("c").sum().alias("t"))
     agg = agg.join(tot, on="company_id").with_columns((pl.col("c") / pl.col("t")).alias("share"))
@@ -88,63 +79,45 @@ def ipc_composition(ctx: VizContext) -> list[Path]:
         ]
         for cid in companies
     ]
-    nrow, ncol = len(companies), len(sections)
-    fig, ax = plt.subplots(figsize=(max(7, ncol * 1.25), max(3, nrow * 0.82)))
-    fig.patch.set_facecolor(_SURFACE)
-    ax.set_facecolor(_SURFACE)
-
-    # pcolormesh：セル間に均一な白境界を入れてマス目を際立たせる（シーケンシャル単一色相）。
+    ncol, nrow = len(sections), len(companies)
+    # セルは固定寸法。可変にすると2枚のヒートマップで見た目が揃わない。
+    cell_w, cell_h, pad_b = st.HEAT_CELL_W, st.HEAT_CELL_H, 0.98  # 列ラベルが2行なので下を広く
+    fig, ax = st.page(height=st.PAD_T + nrow * cell_h + pad_b,
+                      plot_w=ncol * cell_w, pad_b=pad_b)
     vmax = max((max(row) for row in mat), default=0.0) or 1.0
-    mesh = ax.pcolormesh(
-        mat, cmap=SEQ_BLUE, vmin=0.0, vmax=vmax,
-        edgecolors=_SURFACE, linewidth=2.0,
+    vmax = min(1.0, vmax * 1.12)  # 最大値をレンジ上端に貼り付けない（真っ暗なマスを作らない）
+    st.draw_heatmap(
+        ax, mat, [ctx.label(c, id2name.get(c, c)) for c in companies],
+        [_section_label(s, jp) for s in sections],
+        cmap=SEQ_BLUE, vmin=0.0, vmax=vmax, fmt=lambda v: f"{v * 100:.0f}%",
+        text_color=st.INK,  # 近い値のセルで白黒が入れ替わらないよう固定
     )
-    ax.invert_yaxis()  # 先頭企業を上に
-    ax.set_aspect("auto")
-
-    # 目盛りはセル中央・マーク線は消してすっきり
-    ax.set_xticks([j + 0.5 for j in range(ncol)])
-    ax.set_xticklabels([_section_label(s, jp) for s in sections], fontsize=9)
-    ax.set_yticks([i + 0.5 for i in range(nrow)])
-    ax.set_yticklabels([ctx.label(c, id2name.get(c, c)) for c in companies], fontsize=9)
-    ax.tick_params(length=0)
-    for sp in ax.spines.values():
-        sp.set_visible(False)
-
-    ax.set_title(
+    st.color_key(
+        fig, SEQ_BLUE, 0.0, vmax,
+        ticks=[(0.0, "0%"), (vmax / 2, f"{vmax * 50:.0f}%"), (vmax, f"{vmax * 100:.0f}%")],
+        title=("構成比" if jp else "share"), height_in=nrow * cell_h * 0.62,
+    )
+    st.header(
+        fig,
         ("筆頭IPCセクション構成比（全社比較）" if jp else "Primary IPC section share") + ctx.title_suffix,
-        loc="left", fontsize=13, fontweight="bold", pad=12,
+        sub=("濃いマスほど、その分野に出願が偏っている" if jp else ""),
     )
-
-    # 各マスに割合(%)。濃いマスは白字、薄いマスは濃インクでコントラスト確保。
-    for i in range(nrow):
-        for j in range(ncol):
-            share = mat[i][j]
-            if share <= 0:
-                continue
-            # セル背景色の輝度から文字色を自動決定（薄いセル→濃紺 / 濃いセル→白）
-            r, g, b, _ = SEQ_BLUE(share / vmax if vmax else 0.0)
-            lum = 0.299 * r + 0.587 * g + 0.114 * b
-            ax.text(
-                j + 0.5, i + 0.5, f"{share * 100:.0f}%",
-                ha="center", va="center", fontsize=9,
-                color=_INK_LIGHT if lum < 0.55 else _INK_DARK,
-            )
-
-    # カラーバーは非表示（全セルに数値があるため冗長）。グラフ領域をすっきりさせる。
-    fig.tight_layout()
+    st.footer(fig, (
+        f"筆頭IPC・出願年基準 ・ {years[0]}–{years[-1]}年の累計 ・ 数値はCSV ipc_composition.csv"
+        if jp else f"primary IPC, {years[0]}-{years[-1]}"
+    ))
     p1 = ctx.fig_dir / "ipc_heatmap.png"
-    fig.savefig(p1, dpi=150, facecolor=_SURFACE)
-    plt.close(fig)
+    st.save(fig, p1)
     paths.append(p1)
 
-    # (2) 企業別 積み上げ棒（年推移）
-    years = sorted(base.get_column("year").unique().to_list())
-    ncol = min(3, len(companies)) or 1
-    nrow = (len(companies) + ncol - 1) // ncol
-    fig, axes = plt.subplots(nrow, ncol, figsize=(5 * ncol, 3.2 * nrow), squeeze=False)
+    # ---- (2) 企業別 積み上げ棒（年推移）small multiples ----
+    #     セクション色はカテゴリカル固定スロット（セクション記号に固定。社ごとに変えない）。
+    sec_color = {sec: st.CATEGORICAL[i % len(st.CATEGORICAL)] for i, sec in enumerate(sections)}
+    fig, axes, free = st.page_multiples(len(companies), ncols=2, panel_h=1.95)
+    gap = 0.008  # 積み上げセグメント間のサーフェス隙間（境界線は引かない）
+    xticks = [i for i, y in enumerate(years) if (y - years[0]) % 4 == 0]
     for idx, cid in enumerate(companies):
-        ax = axes[idx // ncol][idx % ncol]
+        ax = axes[idx]
         cdf = base.filter(pl.col("company_id") == cid)
         bottom = [0.0] * len(years)
         for sec in sections:
@@ -152,20 +125,43 @@ def ipc_composition(ctx: VizContext) -> list[Path]:
                 (v.get_column("ratio")[0] if (v := cdf.filter((pl.col("year") == y) & (pl.col("code") == sec))).height else 0.0)
                 for y in years
             ]
-            ax.bar(range(len(years)), vals, bottom=bottom, label=sec)
+            ax.bar(range(len(years)), [max(0.0, v - gap) for v in vals], bottom=bottom,
+                   color=sec_color[sec], width=0.6, linewidth=0)
             bottom = [b + v for b, v in zip(bottom, vals)]
-        ax.set_title(ctx.label(cid, id2name.get(cid, cid)), fontsize=9)
-        ax.set_xticks(range(len(years)))
-        ax.set_xticklabels([str(y) for y in years], rotation=90, fontsize=6)
+        ax.text(0, 1.04, ctx.label(cid, id2name.get(cid, cid)), transform=ax.transAxes,
+                ha="left", va="bottom", fontsize=10.5, fontweight="bold", color=st.INK)
+        ax.set_xlim(-0.7, len(years) - 0.3)
         ax.set_ylim(0, 1)
-    for idx in range(len(companies), nrow * ncol):
-        fig.delaxes(axes[idx // ncol][idx % ncol])
-    handles, labels = axes[0][0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper right", fontsize=7, ncol=2)
-    fig.suptitle(("企業別 筆頭IPCセクション構成比の推移" if jp else "Primary IPC section trend by company") + ctx.title_suffix)
-    fig.tight_layout(rect=(0, 0, 1, 0.96))
+        ax.set_yticks([0, 0.5, 1.0])
+        ax.set_xticks(xticks)
+        st.percent_axis(ax, "y")
+        st.style_axes(ax, grid=None, baseline="bottom")
+        # 目盛りラベルは左端列・最下段だけ（同じ数字の反復が Excel 感を生む）
+        if not st.is_left_panel(fig, idx):
+            ax.set_yticklabels([])
+        if st.is_bottom_panel(fig, idx):
+            ax.set_xticklabels([str(years[i]) for i in xticks], fontsize=8.5)
+        else:
+            ax.set_xticklabels([])
+    # 空きスロットを凡例に使う（余白の穴を塞ぐ）
+    if free:
+        x, y, w, h = free[0]
+        st.series_key(
+            fig, [(_section_label(s, jp).replace("\n", " "), sec_color[s]) for s in sections],
+            top=y + h * 1.05, x=x,  # 見出しの高さをパネル題に揃える
+            title=("IPCセクション" if jp else "IPC section"),
+        )
+    st.header(
+        fig,
+        ("企業別 筆頭IPCセクション構成比の推移" if jp else "Primary IPC section trend by company")
+        + ctx.title_suffix,
+        sub=("各社の技術構成が年ごとにどう動いたか（縦は各年の100%内訳・縦軸横軸は全社共通）" if jp else ""),
+    )
+    st.footer(fig, (
+        f"筆頭IPC・出願年基準 ・ {years[0]}–{years[-1]}年 ・ 数値はCSV ipc_composition.csv"
+        if jp else f"primary IPC, {years[0]}-{years[-1]}"
+    ))
     p2 = ctx.fig_dir / "ipc_stacked_by_company.png"
-    fig.savefig(p2, dpi=120)
-    plt.close(fig)
+    st.save(fig, p2)
     paths.append(p2)
     return paths

@@ -94,35 +94,46 @@ class CompanyMatcher:
     _LOOSE_MIN_LEN = 4
     _PREFIX_MIN_LEN = 2
 
-    def match_one(self, applicant_name: str | None) -> str | None:
-        """1つの出願人名に対応する company_id を返す（無ければ None）。
+    # スコアの意味（doctor の誤マッチ診断が参照する）
+    SCORE_EXACT = 3   # 正規化キーと完全一致
+    SCORE_PREFIX = 2  # 前方一致
+    SCORE_LOOSE = 1   # 緩い部分一致（＝誤マッチが起きうる唯一の経路）
+
+    def match_detail(self, applicant_name: str | None) -> tuple[str, int, str] | None:
+        """(company_id, score, 一致したキー) を返す。無ければ None。
 
         スコアリング（高い方を優先。同点はキー長が長い方＝より具体的な一致を優先）:
           3: 正規化キーと完全一致
           2: 前方一致（どちらかが他方の接頭辞。キー長 >= 2）
           1: 緩い部分一致（キー長 >= 4 のときのみ。短キーの誤マッチ保険）
         ※これは将来の法人番号(13桁)突合で厳密同定するまでの保険的マッチング。
+          score=1 で拾ったものは誤マッチ候補として `doctor` が一覧化する。
         """
         n = normalize_name(applicant_name)
         if not n:
             return None
 
         best_rank: tuple[int, int] | None = None
-        best_cid: str | None = None
+        best: tuple[str, int, str] | None = None
         for company_id, key in self._keys:
             if n == key:
-                score = 3
+                score = self.SCORE_EXACT
             elif len(key) >= self._PREFIX_MIN_LEN and (n.startswith(key) or key.startswith(n)):
-                score = 2
+                score = self.SCORE_PREFIX
             elif len(key) >= self._LOOSE_MIN_LEN and (key in n or n in key):
-                score = 1
+                score = self.SCORE_LOOSE
             else:
                 continue
             rank = (score, len(key))
             if best_rank is None or rank > best_rank:
                 best_rank = rank
-                best_cid = company_id
-        return best_cid
+                best = (company_id, score, key)
+        return best
+
+    def match_one(self, applicant_name: str | None) -> str | None:
+        """1つの出願人名に対応する company_id を返す（無ければ None）。"""
+        d = self.match_detail(applicant_name)
+        return d[0] if d else None
 
     def match_any(self, applicant_names: list[str] | None) -> list[str]:
         """出願人名リストから、該当する company_id の集合（重複なし）を返す。
@@ -163,11 +174,16 @@ def suggest_candidates(
     return counter.most_common(limit)
 
 
-def lookup_corporate_number(company_name: str) -> str | None:
-    """国税庁 法人番号(13桁)突合フック（スタブ）。
+def lookup_corporate_number(company_name: str, settings=None) -> str | None:
+    """社名 → 法人番号(13桁)。ローカルの法人番号索引を引く。
 
-    実装時はここで法人番号システムWeb-API等に問い合わせる。
-    LLMは使わない。今回は常に None を返すスタブ。
+    索引（国税庁の全件データを取り込んだParquet）が未構築なら None。
+    候補が複数ある場合も None を返す（曖昧なまま1つ選ばない）。
+    実装は houjin.py 側。ここは名寄せ層からの入口を保つためのフック。
     """
-    _ = company_name
-    return None
+    from .houjin import lookup_corporate_number as _lookup
+
+    try:
+        return _lookup(company_name, settings)
+    except Exception:
+        return None

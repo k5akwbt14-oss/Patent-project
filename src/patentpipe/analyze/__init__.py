@@ -15,6 +15,7 @@ from .registry import AnalysisContext, all_metrics, get_metric, register
 from . import applications_timeseries  # noqa: F401,E402
 from . import ipc_composition  # noqa: F401,E402
 from . import lead_time  # noqa: F401,E402
+from . import grant_lead_time  # noqa: F401,E402
 from . import inventor_concentration  # noqa: F401,E402
 from . import portfolio  # noqa: F401,E402
 from . import watchlist  # noqa: F401,E402

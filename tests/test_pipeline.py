@@ -40,6 +40,116 @@ def test_company_matcher_avoids_false_positives():
     assert m.match_one("") is None
 
 
+def _grant_frame() -> pl.DataFrame:
+    """権利化リードタイム指標用の最小フレーム（tagged と同じ列を手で組む）。
+
+    基準日 2020-06-30 を前提に、次の3グループを仕込む。
+      A) 2011年出願 10件 … 8件が 30ヶ月で登録 / 2件は未登録   → 観測十分＝打ち切りでない
+      B) 2011年出願  1件 … 登録日が 2025-01-01（基準日より後）→ 「未観測」扱いになるべき
+      C) 2019年出願 10件 … 6件が 12ヶ月で登録 / 4件は未登録   → 観測不足＝打ち切り
+    """
+    rows = []
+
+    def add(n: int, app: str, year: int, reg: str | None):
+        for _ in range(n):
+            rows.append(
+                {
+                    "company_id": "toray",
+                    "company_name": "東レ",
+                    "application_date": app,
+                    "application_year": year,
+                    "publication_date": app,
+                    "registration_date": reg,
+                    "ipc_codes": ["C08L"],
+                    "fi_codes": ["C08J5/18"],
+                    "ipc_primary": "C08L",
+                    "fi_primary": "C08J5/18",
+                }
+            )
+
+    add(8, "2011-03-01", 2011, "2013-09-01")   # A: 約30ヶ月
+    add(2, "2011-03-01", 2011, None)           # A: 未登録
+    add(1, "2011-03-01", 2011, "2025-01-01")   # B: 基準日より後の登録日
+    add(6, "2019-03-01", 2019, "2020-03-01")   # C: 約12ヶ月
+    add(4, "2019-03-01", 2019, None)           # C: 未登録
+    return pl.DataFrame(rows)
+
+
+def _grant_result(**cfg_overrides) -> pl.DataFrame:
+    from patentpipe.analyze.grant_lead_time import grant_lead_time
+    from patentpipe.analyze.registry import AnalysisContext
+
+    cfg = {"as_of": "2020-06-30", "censor_quantile": 0.9, "horizons_months": [36, 60], "min_granted": 5}
+    cfg.update(cfg_overrides)
+    settings = dataclasses.replace(Settings.load(), grant_lead_time=cfg)
+    ctx = AnalysisContext(company_frame=_grant_frame(), settings=settings)
+    return grant_lead_time(ctx)["grant_lead_time"]
+
+
+def test_grant_lead_time_handles_right_censoring():
+    """近年出願の「まだ登録されていない」を打ち切りとして扱えているか。"""
+    out = _grant_result()
+    allseg = out.filter(pl.col("segment_id") == "all")
+    y11 = allseg.filter((pl.col("cohort") == "year") & (pl.col("application_year") == 2011)).row(0, named=True)
+    y19 = allseg.filter((pl.col("cohort") == "year") & (pl.col("application_year") == 2019)).row(0, named=True)
+
+    # (d) 基準日より後の登録日は「未観測」＝未登録として数える（分母には残る）
+    assert y11["application_count"] == 11
+    assert y11["granted_count"] == 8
+    assert abs(y11["grant_rate"] - 8 / 11) < 1e-3
+
+    # (a) 権利化率の分母は「その年の全出願」。登録済みだけを分母にしない
+    assert y19["application_count"] == 10 and y19["granted_count"] == 6
+
+    # 主指標＝中央値。30ヶ月 / 12ヶ月がそれぞれ再現される（±1ヶ月は月長換算の誤差）
+    assert abs(y11["grant_months_median"] - 30) <= 1.0
+    assert abs(y19["grant_months_median"] - 12) <= 1.0
+    assert y11["grant_months_p25"] <= y11["grant_months_median"] <= y11["grant_months_p75"]
+
+    # (b) 打ち切りフラグ: 2019年出願は基準日まで6ヶ月しか見えていない → True
+    assert y19["censored"] is True
+    assert y11["censored"] is False
+    assert y19["observable_months"] < y11["observable_months"]
+
+    # ★バイアスそのものの再現: 打ち切り年だけ見ると「最近ほど速い」という誤読になる。
+    #   フラグが無ければ 12ヶ月 < 30ヶ月 を「短縮した」と読んでしまう。
+    assert y19["grant_months_median"] < y11["grant_months_median"]
+    assert y19["grant_rate"] < y11["grant_rate"]  # 実際は登録がまだ出揃っていないだけ
+
+    # (c) 観測窓が足りない年は「Nヶ月以内登録率」を出さない
+    assert y19["granted_within_36m"] is None
+    assert y11["granted_within_36m"] is not None
+    assert abs(y11["granted_within_36m"] - 8 / 11) < 1e-3  # 30ヶ月<36ヶ月なので8件が該当
+
+    # 通算行は打ち切り年(2019)を除いて作られる
+    pooled = allseg.filter(pl.col("cohort") == "pooled").row(0, named=True)
+    assert pooled["application_count"] == 11
+    assert pooled["year_from"] == 2011 and pooled["year_to"] == 2011
+    assert pooled["censored"] is False
+    assert pooled["application_year"] is None
+
+
+def test_grant_lead_time_segments_and_thin_cells():
+    """事業(分野)軸が1つの表に同居すること、件数の薄いセルは統計値を出さないこと。"""
+    out = _grant_result()
+    # "all"(全分野) と 高分子・樹脂(C08) の両方が同じ表から引ける
+    seg_ids = set(out.get_column("segment_id").to_list())
+    assert "all" in seg_ids
+    assert "polymer_resin" in seg_ids  # ipc_primary=C08L が fields.yaml の C08 に前方一致
+    # 分野セグメントは全分野の部分集合（件数が超えることはない）
+    a = out.filter((pl.col("segment_id") == "all") & (pl.col("cohort") == "pooled")).row(0, named=True)
+    p = out.filter((pl.col("segment_id") == "polymer_resin") & (pl.col("cohort") == "pooled")).row(0, named=True)
+    assert p["application_count"] <= a["application_count"]
+
+    # min_granted を大きくすると、登録件数が足りないセルの中央値は null（件数列は残る）
+    thin = _grant_result(min_granted=100)
+    y11 = thin.filter(
+        (pl.col("segment_id") == "all") & (pl.col("cohort") == "year") & (pl.col("application_year") == 2011)
+    ).row(0, named=True)
+    assert y11["grant_months_median"] is None
+    assert y11["application_count"] == 11 and y11["granted_count"] == 8
+
+
 def _load_sample_module():
     script = repo_root() / "scripts" / "make_sample_data.py"
     spec = importlib.util.spec_from_file_location("make_sample_data", script)
@@ -115,6 +225,36 @@ def test_full_pipeline_and_diff(settings: Settings):
     # median <= mean+誤差 のような分布妥当性ではなく、単純に非負を担保
     assert lt.select(pl.col("lead_time_months_median").min()).item() >= 0
 
+    # --- 指標: 権利化リードタイム（出願→登録）。打ち切り扱いの通し確認 ---
+    assert "grant_lead_time" in names
+    glt = results["grant_lead_time"]
+    assert glt.height > 0
+    # 事業(分野)軸が1つのCSVに同居する: "all"(全分野) と 個別分野の両方が引ける
+    seg_ids = set(glt.get_column("segment_id").to_list())
+    assert "all" in seg_ids and len(seg_ids) > 1
+    # 権利化率は [0,1]、分母は「その年の全出願」なので granted<=application
+    assert glt.select(pl.col("grant_rate").min()).item() >= 0.0
+    assert glt.select(pl.col("grant_rate").max()).item() <= 1.0
+    assert glt.filter(pl.col("granted_count") > pl.col("application_count")).height == 0
+    # 中央値は非負・妥当範囲
+    med = glt.get_column("grant_months_median").drop_nulls()
+    assert med.min() >= 0 and med.max() <= 240
+    # 直近出願年は打ち切りフラグが立ち、十分に古い年は立たない（新しい年ほど短く見えるバイアス対策）
+    yearly = glt.filter((pl.col("segment_id") == "all") & (pl.col("cohort") == "year"))
+    assert yearly.filter(pl.col("censored")).height > 0
+    assert yearly.filter(~pl.col("censored")).height > 0
+    newest = yearly.get_column("application_year").max()
+    assert yearly.filter(pl.col("application_year") == newest).get_column("censored")[0]
+    # 通算(pooled)行は打ち切り年を除いて作るので censored=False、application_year は null
+    pooled = glt.filter(pl.col("cohort") == "pooled")
+    assert pooled.height > 0
+    assert not any(pooled.get_column("censored").to_list())
+    assert pooled.get_column("application_year").null_count() == pooled.height
+    # 観測窓が足りない年の「Nヶ月以内登録率」は null（測れないものを数字にしない）
+    short = yearly.filter(pl.col("observable_months") < 36)
+    if short.height:
+        assert short.get_column("granted_within_36m").null_count() == short.height
+
     # ウォッチリスト（本文取得の入口）が出る
     assert "watchlist" in names
 
@@ -176,6 +316,8 @@ def test_full_pipeline_and_diff(settings: Settings):
     assert "inventor_cr3_ranking.png" in fignames
     assert any(n.startswith("inventor_pareto_") for n in fignames)
     assert "portfolio_rta_heatmap.png" in fignames
+    assert "grant_lead_time_by_field.png" in fignames
+    assert "grant_lead_time_censoring.png" in fignames
 
     # --- 分野(技術セグメント)フィルタ ---
     from patentpipe.analyze import apply_field_filter

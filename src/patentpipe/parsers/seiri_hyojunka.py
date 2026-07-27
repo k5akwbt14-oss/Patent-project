@@ -28,6 +28,10 @@ class SeiriHyojunkaParser(BaseParser):
         glob = self._cfg().get("file_glob", "seiri_hyojunka/**/*.xml")
         return [p for p in sorted(self.settings.hdd_raw.glob(glob)) if p.is_file()]
 
+    def count_chunks(self) -> int | None:
+        """1ファイル=1チャンクなので、対象ファイル数がそのまま総数。"""
+        return len(self._files())
+
     def iter_chunks(self) -> Iterator[tuple[str, pl.DataFrame]]:
         cfg = self._cfg()
         record_tag = cfg.get("record_tag", "patent-document")
@@ -38,16 +42,22 @@ class SeiriHyojunkaParser(BaseParser):
         root = self.settings.hdd_raw
         # 1ファイル=1チャンク（chunk_key＝相対パス）。iterparse で逐次解放。
         for f in self._files():
-            buffer: list[dict[str, Any]] = []
-            for rec in self._parse_file(f, record_tag, fields, list_fields, namespaces):
-                buffer.append(rec)
-            if not buffer:
-                continue
             try:
                 rel = str(f.resolve().relative_to(root.resolve()))
             except ValueError:
                 rel = str(f)
-            yield f"{self.source}:{rel}", self._to_frame(buffer)
+            key = f"{self.source}:{rel}"
+            # 壊れたXML1本で全件処理を落とさない（記録して次のファイルへ）
+            try:
+                buffer: list[dict[str, Any]] = list(
+                    self._parse_file(f, record_tag, fields, list_fields, namespaces)
+                )
+                out = self._to_frame(buffer) if buffer else None
+            except Exception as e:
+                self.note_failure(key, e)
+                continue
+            if out is not None:
+                yield key, out
 
     def _parse_file(
         self,

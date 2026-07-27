@@ -32,11 +32,52 @@ processing:
   # true のとき tag/analyze の Polars collect を streaming エンジン(アウトオブコア寄り)で実行。
   # 重い集計の一部は DuckDB でParquetを直接SQL集計する（8GB制約向け）。
   streaming: true
+  # 常駐メモリがこのGBを超えたら警告（開発機8GB想定）。処理は止めない。
+  max_rss_gb: 6
+  # extract 開始前に作業SSDの空きがこのGBを下回っていたら警告。
+  # 途中でディスクフルになると数時間が無駄になるため、走らせる前に気付かせる。
+  min_free_gb: 20
+
+# 国税庁 法人番号（企業マスタの外部ID。Web URL /relationship/<法人番号A>-<法人番号B> の識別子）
+# Web-APIはアプリケーションID（申請〜発行に2週間〜1ヶ月）が要り、1回10件までで一括突合に不向き。
+# ID不要の「全件データダウンロード」(月次全件＋日次差分)を索引化して使う。
+houjin:
+  # 全件CSV/zip のパス。houjin-import --source で都度指定してもよい。
+  master_csv: ""
+  # CSV(Shift-JIS)版は cp932、Unicode版は utf-8。
+  encoding: "cp932"
+  # 0始まりの列位置。★実ファイル取得時に「リソース定義書」で必ず検証すること。
+  # houjin-import が先頭2行をサンプル表示するので、それを見て合わせる。
+  columns:
+    corporate_number: 1
+    process: 2
+    update_date: 4
+    name: 6
+    kind: 8
+    prefecture: 9
+    city: 10
+    street: 11
+    close_date: 20
 
 # 技術ポートフォリオ指標(portfolio)の設定
 portfolio:
   # CAGR(年平均成長率)を測る直近年数。データ範囲に応じて内部でクランプする。
   cagr_years: 5
+
+# 権利化リードタイム指標(grant_lead_time)の設定
+# 「出願→登録」は近年出願ほど「まだ登録されていない」ものが多く(right-censoring)、
+# 登録済みだけを見ると新しい年ほど短く見える強いバイアスが出る。ここはその扱いのノブ。
+grant_lead_time:
+  # データ基準日(as-of)。"" なら自動＝ min(実行日, データ中の最大観測日)。
+  # 実データ到着後はバルクデータの収録基準日(例 "2026-03-31")を明示するのが望ましい。
+  as_of: ""
+  # 打ち切り判定に使う分位。全登録済みデータのリードタイム分位を「ほぼ出揃う月数」とみなし、
+  # 観測可能期間がそれ未満の出願年に censored=True を立てる。0.9 なら「9割が出揃う月数」。
+  censor_quantile: 0.9
+  # 「出願からNヶ月以内に登録された割合」を出すNのリスト（観測期間が足りない年は null）。
+  horizons_months: [36, 60]
+  # 中央値を出すのに最低限必要な登録済み件数。これ未満のセルは統計値を null にする。
+  min_granted: 5
 
 # 個人依存度(発明者)の可視化設定
 inventor:

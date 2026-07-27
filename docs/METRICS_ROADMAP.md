@@ -10,6 +10,7 @@
 | 出願件数の時系列（出願年/公開年・単独/共同内訳） | 実装済 | `applications_timeseries.py` |
 | IPC/FI構成比（出願年/公開年 × 筆頭/全分類 × セクション/サブクラス/FI） | 実装済 | `ipc_composition.py` |
 | 出願→公開リードタイム（中央値/平均/分布） | 実装済 | `lead_time.py` |
+| **権利化リードタイム（出願→登録）＋権利化率＋打ち切り扱い＋事業別** | 実装済 | `grant_lead_time.py` / [docs/GRANT_LEAD_TIME.md](GRANT_LEAD_TIME.md) |
 | 個人依存度（top1/top5・1位/2-3/4-5/その他内訳・CR3・HHI＋パレート分布） | 実装済 | `inventor_concentration.py` |
 | 技術ポートフォリオ（count/社内構成比/CAGR/**RTA**・技術強みマップ・伸び率×規模バブル） | 実装済 | `portfolio.py` |
 | ウォッチリスト（本文取得の入口） | 実装済 | `watchlist.py` |
@@ -35,7 +36,8 @@
 | 出願件数の年推移 | application_date, applicant | ◎ | 実装済 |
 | 公開件数の年推移 | publication_date | ◎ | 実装済 |
 | 出願→公開リードタイム | application_date, publication_date | ◎ | 実装済。短い=本気度 |
-| 登録率 | registration_number 有無 | ◎(プラグインで追加可) | 母数=出願、分子=登録 |
+| 出願→登録リードタイム（権利化スピード） | application_date, registration_date | ◎ | 実装済 `grant_lead_time.py`。**打ち切り(近年出願の未登録)に要注意** → docs/GRANT_LEAD_TIME.md |
+| 登録率（権利化率） | registration_date 有無 | ◎ | 実装済（`grant_rate`）。母数=出願、分子=登録。打ち切り年は過小評価 |
 | 放棄率 | リーガルステータス(消滅事由) | △ | 今回データに経過情報の一部のみ。将来リーガルステータスで精緻化 |
 | 分割出願率 | parent_application_number, is_divisional | ✕(枠あり) | 予約列で受け。原出願番号データが要 |
 
