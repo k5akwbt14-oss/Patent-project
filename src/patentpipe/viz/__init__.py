@@ -30,6 +30,7 @@ from . import lead_time_chart  # noqa: F401,E402
 from . import grant_lead_time_chart  # noqa: F401,E402
 from . import portfolio  # noqa: F401,E402
 from . import inventor_chart  # noqa: F401,E402
+from . import problem_solution_chart  # noqa: F401,E402
 
 _JP_FONT_CANDIDATES = ["BIZ UDPGothic", "Yu Gothic", "Meiryo", "MS Gothic", "Noto Sans CJK JP", "IPAexGothic"]
 
@@ -48,6 +49,7 @@ _FIGURE_INDEX: list[tuple[str, str, bool]] = [
     ("inventor_dependence_stacked.png", "上位発明者への依存度", False),
     ("inventor_cr3_ranking.png", "CR3ランキング", False),
     ("inventor_pareto_nitto_denko.png", "発明者の集中カーブ（パレート）", True),
+    ("problem_solution_map.png", "課題×解決手段マップ", True),
 ]
 
 _EN_LABEL = {

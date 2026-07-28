@@ -19,6 +19,9 @@ CANONICAL_FIELDS = [
     "applicant_names",         # list[str] 現・出願人/権利者
     "ipc_codes",               # list[str]
     "fi_codes",                # list[str]
+    # Fターム（例 5H050AA12 = テーマ5桁+観点2字+数字2桁）。観点が「課題」「解決手段」等の
+    # 分析軸に対応するため、課題×解決手段マップの素材になる。実データはサーチマスタ由来。
+    "fterm_codes",             # list[str]
     "invention_title",
     "doc_country",
     "doc_type",                # patent | utility_model 等（field_mapで明示できれば優先。既定null）
@@ -45,6 +48,7 @@ LIST_FIELDS = [
     "applicant_names",
     "ipc_codes",
     "fi_codes",
+    "fterm_codes",
     "prior_applicant_names",
     "inventor_names",
     "priority_numbers",

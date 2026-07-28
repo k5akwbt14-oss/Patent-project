@@ -169,11 +169,11 @@ class StandardDataParser(BaseParser):
         _primary_flag 列があれば、主分類の行を各出願番号内で先頭へ並べ替えてから畳み込む。
         → 後段(tag)の list.first() が「筆頭分類(主分類)」になる。フラグが無ければ記載順の先頭。
         """
-        list_targets = [
-            c
-            for c in sub.columns
-            if c in ("applicant_names", "ipc_codes", "fi_codes", "inventor_names")
-        ]
+        # 正準スキーマの list 列をそのまま対象にする。ここをハードコードすると
+        # 新しい list 列（Fターム等）を足したとき、黙って落ちる（実際に落ちた）。
+        from .. import LIST_FIELDS
+
+        list_targets = [c for c in sub.columns if c in LIST_FIELDS]
         if not list_targets:
             return sub.unique(subset=["application_number"], keep="first")
 

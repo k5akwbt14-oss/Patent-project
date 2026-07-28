@@ -18,6 +18,7 @@ from . import lead_time  # noqa: F401,E402
 from . import grant_lead_time  # noqa: F401,E402
 from . import inventor_concentration  # noqa: F401,E402
 from . import portfolio  # noqa: F401,E402
+from . import problem_solution  # noqa: F401,E402
 from . import watchlist  # noqa: F401,E402
 
 

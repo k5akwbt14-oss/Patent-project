@@ -60,6 +60,10 @@ standard_data:
         app_num: application_number
         ipc: ipc_codes                     # → list[str]
         fi: fi_codes                       # → list[str]
+        # Fターム（例 5H050AA12）。実データではサーチマスタ
+        # JPWS/upd_search_mstr_f_term.tsv の f_term 列（結合キーは出願番号系）。
+        # 課題×解決手段マップの軸になる。無ければ空listのままでよい。
+        fterm: fterm_codes                 # → list[str]
 
     # (d) 発明者情報テーブル：1出願=複数行（発明者ごと）→ list に集約
     #     ※発明者名は個人依存度(キーパーソン)指標の内部処理に限定。公開Webでは実名を出さない。
@@ -96,6 +100,7 @@ seiri_hyojunka:
     applicant_names: ".//applicant/name/text()"
     ipc_codes: ".//classification-ipc/text()"
     fi_codes: ".//classification-fi/text()"
+    fterm_codes: ".//f-term/text()"
     inventor_names: ".//inventor/name/text()"
 
 # ----------------------------------------------------------------------------

@@ -88,6 +88,17 @@ def load_field_map(path: Path | None = None) -> dict[str, Any]:
     return _load_yaml(path)
 
 
+def load_problem_solution(path: Path | None = None) -> dict[str, Any]:
+    """課題×解決手段マップの軸定義（Fタームの観点→課題/解決手段）を読む。
+
+    ファイルが無い環境でも指標が落ちないよう、空dictを返す（指標側で空出力になる）。
+    """
+    path = path or (config_dir() / "problem_solution.yaml")
+    if not path.exists():
+        return {}
+    return _load_yaml(path)
+
+
 @dataclass
 class Company:
     company_id: str

@@ -55,6 +55,56 @@ _ACE_INVENTORS = {
 }
 _GENERIC_INVENTORS = [f"発明者{n:03d}" for n in range(60)]
 
+# --- Fターム（課題×解決手段マップの素材）----------------------------------
+# 実データの形式: <テーマ5桁><観点2字><数字2桁> 例 5H050AA12
+#   観点(AA/BB…)の意味はテーマごとにPMGSで定義される。ここでは合成データなので
+#   AA=課題 / BB=解決手段 と決め打ちし、config/problem_solution.yaml と対応させる。
+_FTERM_THEME = {          # IPCサブクラス → テーマコード（合成データ用の対応）
+    "H01M": "5H050", "G02B": "2H049", "G02F": "2H090", "H01L": "5F110",
+    "C08J": "4F071", "C08L": "4J002", "C09J": "4J040", "B32B": "4F100",
+    "G06F": "5B011", "H04N": "5C122",
+}
+_DEFAULT_THEME = "5H050"
+
+# 課題(AA)と解決手段(BB)の候補。番号は config/problem_solution.yaml のラベルと対応。
+_PROBLEMS = ["AA01", "AA02", "AA03", "AA04", "AA05", "AA06", "AA07", "AA08"]
+_SOLUTIONS = ["BB01", "BB02", "BB03", "BB04", "BB05", "BB06", "BB07", "BB08"]
+
+# 課題ごとに「取られやすい解決手段」を重く。一様乱数だとマップが真っ平らになり、
+# バブルマトリクスの見た目（＝濃淡の読みやすさ）を検証できないため。
+_SOLUTION_BIAS = {
+    "AA01": ["BB01", "BB01", "BB02", "BB03"],          # エネルギー密度↑ ← 材料組成
+    "AA02": ["BB01", "BB04", "BB04", "BB03"],          # 耐久性↑ ← 表面処理
+    "AA03": ["BB06", "BB07", "BB07", "BB02"],          # 安全性↑ ← 制御
+    "AA04": ["BB05", "BB05", "BB01", "BB06"],          # コスト↓ ← 製造プロセス
+    "AA05": ["BB05", "BB06", "BB08"],                  # 生産性↑ ← 装置/検査
+    "AA06": ["BB01", "BB02", "BB05"],
+    "AA07": ["BB03", "BB03", "BB04"],                  # 薄型化 ← 層構成
+    "AA08": ["BB03", "BB04", "BB01"],                  # 光学特性 ← 層構成/表面
+}
+
+# 会社ごとの課題の偏り（競合比較の記事で差が出るように）。
+_COMPANY_PROBLEM_BIAS = {
+    "住友化学": ["AA01", "AA04", "AA06"],
+    "日東電工": ["AA07", "AA08", "AA03"],
+    "東レ": ["AA02", "AA07", "AA04"],
+    "富士フイルム": ["AA08", "AA03", "AA05"],
+    "三井化学": ["AA04", "AA06", "AA01"],
+}
+
+
+def _pick_fterms(comp: str | None, ipcs: list[str]) -> list[str]:
+    """1出願に 課題1〜2 × 解決手段1〜2 のFタームを付ける（実データも複数付与）。"""
+    theme = _FTERM_THEME.get(ipcs[0] if ipcs else "", _DEFAULT_THEME)
+    pool = _PROBLEMS + _COMPANY_PROBLEM_BIAS.get(comp or "", [])
+    problems = list({random.choice(pool) for _ in range(random.randint(1, 2))})
+    solutions: set[str] = set()
+    for p in problems:
+        solutions.add(random.choice(_SOLUTION_BIAS.get(p, _SOLUTIONS)))
+        if random.random() < 0.3:
+            solutions.add(random.choice(_SOLUTIONS))
+    return [f"{theme}{code}" for code in problems + sorted(solutions)]
+
 
 def _pick_inventors(comp: str) -> list[str]:
     """会社の発明者を1〜3名選ぶ。エースを高確率で含め、集中度に差を付ける。"""
@@ -128,8 +178,11 @@ def _gen_records(n: int) -> list[dict]:
         else:
             reg_num, reg_ds = "", ""
 
-        # 分類: 1〜3個
-        ipcs = random.sample(IPC_POOL, k=random.randint(1, 3))
+        # 分類: 1〜3個。筆頭は H01M/G02B に寄せる（1テーマに件数が集まらないと
+        # 課題×解決手段マップが1件セルだらけになり、図の検証にならないため）。
+        head = random.choices(IPC_POOL, weights=[3, 2, 1, 1, 2, 6, 1, 1, 1, 1], k=1)
+        rest = [c for c in random.sample(IPC_POOL, k=random.randint(0, 2)) if c != head[0]]
+        ipcs = head + rest
         fis = random.sample(FI_POOL, k=random.randint(1, 2))
 
         recs.append(
@@ -145,6 +198,7 @@ def _gen_records(n: int) -> list[dict]:
                 "inventors": inventors,
                 "ipcs": ipcs,
                 "fis": fis,
+                "fterms": _pick_fterms(primary_comp, ipcs),
             }
         )
     return recs
@@ -178,13 +232,15 @@ def _write_standard_data(recs: list[dict], n_partitions: int = 3) -> None:
         # 分類情報テーブル（1出願=複数行想定, ipc/fiを行展開）
         with (d / "classification.tsv").open("w", encoding="utf-8", newline="") as f:
             w = csv.writer(f, delimiter="\t")
-            w.writerow(["app_num", "ipc", "fi"])
+            w.writerow(["app_num", "ipc", "fi", "fterm"])
             for r in part:
-                rows = max(len(r["ipcs"]), len(r["fis"]))
+                fterms = r.get("fterms", [])
+                rows = max(len(r["ipcs"]), len(r["fis"]), len(fterms))
                 for k in range(rows):
                     ipc = r["ipcs"][k] if k < len(r["ipcs"]) else ""
                     fi = r["fis"][k] if k < len(r["fis"]) else ""
-                    w.writerow([r["app_num"], ipc, fi])
+                    ft = fterms[k] if k < len(fterms) else ""
+                    w.writerow([r["app_num"], ipc, fi, ft])
 
         # 発明者情報テーブル（1出願=複数行）
         with (d / "inventor.tsv").open("w", encoding="utf-8", newline="") as f:
@@ -220,6 +276,8 @@ def _write_seiri_hyojunka(recs: list[dict], n_files: int = 3) -> None:
                 lines.append(f"    <classification-ipc>{ipc}</classification-ipc>")
             for fi in r["fis"]:
                 lines.append(f"    <classification-fi>{escape(fi)}</classification-fi>")
+            for ft in r.get("fterms", []):
+                lines.append(f"    <f-term>{escape(ft)}</f-term>")
             lines.append("  </patent-document>")
         lines.append("</patent-documents>")
         (base / f"seiri_{fi_idx:02d}.xml").write_text("\n".join(lines), encoding="utf-8")

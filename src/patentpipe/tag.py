@@ -41,6 +41,7 @@ _TAGGED_SCHEMA = {
     "registration_date": pl.Utf8,   # 出願→権利化リードタイム(grant_lead_time)が使う
     "ipc_codes": pl.List(pl.Utf8),
     "fi_codes": pl.List(pl.Utf8),
+    "fterm_codes": pl.List(pl.Utf8),   # 課題×解決手段マップ(problem_solution)が使う
     "ipc_primary": pl.Utf8,
     "fi_primary": pl.Utf8,
     "inventor_names": pl.List(pl.Utf8),
@@ -69,6 +70,7 @@ _SOURCE_COLUMNS = [
     "applicant_names",
     "ipc_codes",
     "fi_codes",
+    "fterm_codes",
     "inventor_names",
 ]
 
