@@ -97,7 +97,17 @@ def run_metrics(
     if active:
         field_obj = get_field(field_id)
         if field_obj is None:
-            raise KeyError(f"未定義の分野: {field_id}。`list-fields` で一覧を確認してください。")
+            # タイプミスは近い候補を出す（IDは snake_case で長く、手打ちしにくいため）
+            from difflib import get_close_matches
+            from ..config import load_fields
+
+            known = [f.field_id for f in load_fields()]
+            near = get_close_matches(field_id, known, n=3, cutoff=0.5)
+            hint = f" もしかして: {' / '.join(near)}" if near else ""
+            raise LookupError(
+                f"未定義の分野: {field_id}。{hint}\n"
+                f"  一覧: python -m patentpipe.cli list-fields"
+            )
         frame = apply_field_filter(frame, field_obj, settings.field_match)
 
     tp = tagged_path(settings)

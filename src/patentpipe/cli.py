@@ -221,9 +221,45 @@ def _ensure_utf8_stdout() -> None:
             pass
 
 
+_COMMAND_HELP = [
+    ("sample", "合成サンプルデータを作る（実データが無くても通しで試せる）"),
+    ("extract", "生データ→正準Parquet。--mode diff で差分だけ upsert、--resume で再開"),
+    ("tag", "正準Parquet→企業タグ付きParquet（会社を足したらここから再実行）"),
+    ("analyze", "分析CSVを作る。--field で分野に絞る、--metrics で指標を選ぶ"),
+    ("viz", "分析結果→確認用グラフPNG＋一覧 index.html"),
+    ("all", "sample→extract→tag→analyze→viz を通しで実行"),
+    ("doctor", "データ健診（欠損/矛盾/名寄せ/分野判定）。--strict でCI用の終了コード"),
+    ("audit", "出力の来歴表示＋CSV改変チェック（この数字の根拠は？に答える）"),
+    ("houjin-import", "国税庁 法人番号の全件データを索引化（--source でCSV/zip指定）"),
+    ("houjin-match", "対象社の法人番号候補を出す（採用は人が決める）"),
+    ("fetch-text", "ウォッチリストの本文取得（既定は無効のスタブ）"),
+    ("list", "登録済み指標の一覧"),
+    ("list-fields", "定義済み分野(技術セグメント)の一覧"),
+]
+
+
+def _epilog() -> str:
+    lines = ["コマンド:"]
+    lines += [f"  {name:<14}{desc}" for name, desc in _COMMAND_HELP]
+    lines += [
+        "",
+        "はじめての人はこれだけ:",
+        "  python -m patentpipe.cli all      # 合成データで一式作る（約20秒）",
+        "  python -m patentpipe.cli doctor   # データの健診",
+        "  python -m patentpipe.cli audit    # 出た数字の来歴を確認",
+        "  output/figures/index.html をブラウザで開くと全グラフを一覧できます。",
+    ]
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     _ensure_utf8_stdout()
-    parser = argparse.ArgumentParser(prog="patentpipe", description="特許メタデータ分析パイプライン")
+    parser = argparse.ArgumentParser(
+        prog="patentpipe",
+        description="特許メタデータ分析パイプライン",
+        epilog=_epilog(),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     parser.add_argument(
         "command",
         choices=[
@@ -249,8 +285,30 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--with-diff", action="store_true", help="sample で差分サンプルも生成")
     parser.add_argument("--metrics", nargs="*", default=None, help="analyze で実行する指標名（既定=全て）")
     parser.add_argument("--field", default=None, help="分野ID(fields.yaml)。省略/all で全分野")
+    parser.add_argument(
+        "--debug", action="store_true",
+        help="想定内のエラーでもトレースバックを出す（不具合の切り分け用）",
+    )
     args = parser.parse_args(argv)
 
+    try:
+        return _dispatch(args)
+    except KeyboardInterrupt:
+        # 実データは数時間走る。Ctrl-C を「異常終了」に見せない（台帳があるので再開できる）。
+        print("\n[patentpipe] 中断しました。"
+              "extract は `--resume` で続きから再開できます（取込済みは飛ばします）。")
+        return 130
+    except (FileNotFoundError, LookupError, ValueError, NotImplementedError) as e:
+        # 想定内のユーザーエラー（順番間違い・IDのtypo・設定不足）。
+        # 20行のトレースバックを出しても何も伝わらないので、要点だけ1〜2行で返す。
+        if args.debug:
+            raise
+        print(f"\n[patentpipe] エラー: {e}")
+        print("  詳しい原因を見るには --debug を付けて再実行してください。")
+        return 1
+
+
+def _dispatch(args) -> int:
     settings = Settings.load()
 
     if args.command == "sample":

@@ -25,7 +25,15 @@ def register(name: str):
 
 def get_metric(name: str) -> Callable:
     if name not in _REGISTRY:
-        raise KeyError(f"未登録の指標: {name}. 登録済み: {list(_REGISTRY)}")
+        # KeyError ではなく LookupError（KeyError は str() が引用符を足して読みにくい）
+        from difflib import get_close_matches
+
+        near = get_close_matches(name, list(_REGISTRY), n=3, cutoff=0.5)
+        hint = f" もしかして: {' / '.join(near)}" if near else ""
+        raise LookupError(
+            f"未登録の指標: {name}。{hint}\n"
+            f"  一覧: python -m patentpipe.cli list"
+        )
     return _REGISTRY[name]
 
 
