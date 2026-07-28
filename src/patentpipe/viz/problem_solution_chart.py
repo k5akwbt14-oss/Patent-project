@@ -162,7 +162,7 @@ def problem_solution_map(ctx: VizContext) -> list[Path]:
     ax.set_yticks(range(nrow))
     # 列ラベルは5文字で折返す（6文字だと隣の列の文字とくっつく）
     ax.set_xticklabels([_wrap(l, 5) for l in p_labels], fontsize=8, color=st.INK_SECONDARY)
-    ax.set_yticklabels(p_labels and s_labels, fontsize=9, color=st.INK_SECONDARY)
+    ax.set_yticklabels(s_labels, fontsize=9, color=st.INK_SECONDARY)
     ax.tick_params(length=0, pad=6)
     for sp in ax.spines.values():
         sp.set_visible(False)
@@ -205,16 +205,17 @@ def problem_solution_map(ctx: VizContext) -> list[Path]:
     st.header(
         fig,
         (f"課題×解決手段マップ（{theme_name}）" if jp else f"Problem x Solution map ({theme})") + ctx.title_suffix,
-        sub=("どの課題を、どの手段で解こうとしているか。円が大きいほど件数が多い"
+        sub=("どの課題を、どの手段で解こうとしているか。円の面積＝件数（1出願に複数項目が付くため、セルの合計は出願件数より多い）"
              if jp else "bubble area = number of applications"),
     )
+    # 注記は短く。「1出願に複数項目」の説明は副題側に置いた（フッターは幅が足りない）
     cut_note = ""
     if p_cut or s_cut:
-        cut_note = f" ・ 表示は上位のみ（課題 他{p_cut}件 / 解決手段 他{s_cut}件はCSV）"
+        cut_note = f"（別に 課題{p_cut}・手段{s_cut}。CSVには全件）"
     st.footer(fig, (
-        f"Fターム {theme} ・ 全社計 ・ 1出願に複数項目が付くためセル合計＞出願件数 ・ "
-        f"数値はCSV problem_solution.csv{cut_note}"
-        if jp else f"F-term {theme}, all companies"
+        f"Fターム {theme} ・ 全社計 ・ 上位{ncol}×{nrow}を表示{cut_note} ・ "
+        f"数値はCSV problem_solution.csv"
+        if jp else f"F-term {theme}, all companies, top {ncol}x{nrow}"
     ))
     p = ctx.fig_dir / "problem_solution_map.png"
     st.save(fig, p)

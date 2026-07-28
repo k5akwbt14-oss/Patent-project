@@ -296,17 +296,53 @@ def set_stamp(text: str) -> None:
     _STAMP = text or ""
 
 
+def _fit_lines(text: str, max_pt: float, fontsize: float, max_lines: int = 2) -> list[str]:
+    """注記を版面幅に収まる行へ分ける（全角≒fontsize pt / 半角≒その半分で概算）。
+
+    はみ出した注記は用紙の外へ流れて**読めないまま消える**（実際に消えた）。
+    区切り「 ・ 」を優先して折り、それでも入らない最終行だけ省略記号で切る。
+    """
+    def width(s: str) -> float:
+        return sum(fontsize if ord(c) > 0x2E80 else fontsize * 0.52 for c in s)
+
+    if width(text) <= max_pt:
+        return [text]
+    lines: list[str] = []
+    current = ""
+    for part in text.split(" ・ "):
+        cand = part if not current else f"{current} ・ {part}"
+        if width(cand) <= max_pt or not current:
+            current = cand
+        else:
+            lines.append(current)
+            current = part
+            if len(lines) == max_lines - 1:
+                break
+    if current:
+        lines.append(current)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines]
+    # 最終行がまだ長ければ切り詰める（無音で消えるより「…」が見えた方がよい）
+    while lines and width(lines[-1]) > max_pt and len(lines[-1]) > 4:
+        lines[-1] = lines[-1][:-2] + "…"
+    return lines
+
+
 def footer(fig, text: str) -> None:
     """対象範囲・読み方の注記。左下・muted・8pt で固定。
 
+    幅に収まらない場合は2行へ折り返す（1行目を上げ、2行目を既定位置に置く）。
     来歴スタンプ(set_stamp)があれば、フッターより一段下の右端に小さく置く。
     フッターと同じ行に置くと x軸の単位注記(axis_note)と衝突するため、行を分ける。
     版面の高さは変えない（PAD_B の余白内に収める）。
     """
     p = fig._page
     x = p["pad_l"] / p["width"]
-    fig.text(x, FOOT_Y / p["height"], text,
-             ha="left", va="baseline", fontsize=8, color=INK_MUTED)
+    max_pt = (p["width"] - p["pad_l"] - PAD_R) * 72.0
+    lines = _fit_lines(text, max_pt, fontsize=8)
+    for i, line in enumerate(reversed(lines)):
+        y = (FOOT_Y + i * 0.13) / p["height"]
+        fig.text(x, y, line, ha="left", va="baseline", fontsize=8, color=INK_MUTED)
     if _STAMP:
         fig.text((p["width"] - PAD_R) / p["width"], STAMP_Y / p["height"], _STAMP,
                  ha="right", va="baseline", fontsize=7, color=INK_MUTED)
