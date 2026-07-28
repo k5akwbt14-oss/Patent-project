@@ -31,6 +31,7 @@ from . import grant_lead_time_chart  # noqa: F401,E402
 from . import portfolio  # noqa: F401,E402
 from . import inventor_chart  # noqa: F401,E402
 from . import problem_solution_chart  # noqa: F401,E402
+from . import lifecycle_chart  # noqa: F401,E402
 
 _JP_FONT_CANDIDATES = ["BIZ UDPGothic", "Yu Gothic", "Meiryo", "MS Gothic", "Noto Sans CJK JP", "IPAexGothic"]
 
@@ -38,17 +39,21 @@ _JP_FONT_CANDIDATES = ["BIZ UDPGothic", "Yu Gothic", "Meiryo", "MS Gothic", "Not
 # （新グラフを足しても一覧から漏れない）。full=横1枚使う図。
 _FIGURE_INDEX: list[tuple[str, str, bool]] = [
     ("timeseries_application.png", "出願年別 出願件数", False),
+    ("timeseries_index.png", "出願件数の推移（起点年=100の指数）", False),
     ("timeseries_publication.png", "公開年別 件数", False),
     ("ipc_heatmap.png", "筆頭IPC構成比 ヒートマップ", False),
     ("ipc_stacked_by_company.png", "企業別 IPC構成比の推移（積み上げ棒）", True),
+    ("ipc_section_trend.png", "主戦場セクションの構成比推移", False),
     ("lead_time_median.png", "出願→公開 リードタイム中央値", False),
     ("grant_lead_time_by_field.png", "権利化リードタイム（事業別の速さ×通す率）", True),
     ("grant_lead_time_censoring.png", "権利化リードタイム 打ち切り診断", True),
     ("portfolio_rta_heatmap.png", "技術強みマップ（RTA）", False),
-    ("portfolio_growth_bubble.png", "伸び率×規模バブル", True),
+    ("portfolio_growth_dots.png", "技術別 伸び率くらべ（ドットプロット）", True),
     ("inventor_dependence_stacked.png", "上位発明者への依存度", False),
-    ("inventor_cr3_ranking.png", "CR3ランキング", False),
+    ("inventor_cr3_ranking.png", "CR3（全社平均との差）", False),
     ("inventor_pareto_nitto_denko.png", "発明者の集中カーブ（パレート）", True),
+    ("tech_lifecycle.png", "技術ライフサイクル（分野の段階）", True),
+    ("rights_lifecycle.png", "権利のライフサイクル（到達曲線）", True),
     ("problem_solution_map.png", "課題×解決手段マップ", True),
 ]
 

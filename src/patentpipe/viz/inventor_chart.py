@@ -110,31 +110,53 @@ def inventor_cr3_ranking(ctx: VizContext) -> list[Path]:
     vals = [v if v is not None else 0.0 for v in ov.get_column("cr3").to_list()]
 
     n = len(labels)
-    fig, ax = st.page(height=st.PAD_T + n * 0.46 + 0.82, rail=False)
+    mean = sum(vals) / n if n else 0.0
+
+    # 横棒のランキングは「棒の長さ＝0からの絶対量」を読ませるが、この指標で知りたいのは
+    # **横並びの中で高いのか低いのか**。棒をやめ、平均線からの差分を1本の線と点で示す
+    # （インクが減り、平均との距離＝リスクの相対度が直接読める）。
+    fig, ax = st.page(height=st.PAD_T + n * 0.52 + 0.92, rail=False, pad_l=1.7)
     y = list(range(n))
-    # 単一指標のランキング＝1系列。棒ごとに色を変えない（色は値の二重符号化になる）。
-    ax.barh(y, vals, color=st.CATEGORICAL[0], height=0.34, linewidth=0)
-    top = max(vals) if vals else 1.0
+    ax.axvline(mean, color=st.BASELINE, linewidth=0.9, zorder=1)
+    for i, (cid, v) in enumerate(zip(cids, vals)):
+        ax.plot([mean, v], [i, i], color=st.GRID, linewidth=1.6,
+                solid_capstyle="round", zorder=2)
+        ax.plot([v], [i], marker=st.company_marker(cid), markersize=8,
+                color=st.company_color(cid), markeredgecolor=st.SURFACE,
+                markeredgewidth=1.2, linestyle="none", zorder=3)
+    span = (max(vals) - min(vals)) or 0.1
     for i, v in enumerate(vals):
-        ax.text(v + top * 0.018, i, f"{v * 100:.0f}%", va="center", fontsize=10,
-                color=st.INK_SECONDARY)
+        right = v >= mean
+        ax.annotate(
+            f"{v * 100:.0f}%", (v, i), xytext=(10 if right else -10, 0),
+            textcoords="offset points", ha="left" if right else "right",
+            va="center", fontsize=9.5, color=st.INK_SECONDARY, annotation_clip=False,
+        )
     ax.set_yticks(y)
     ax.set_yticklabels(labels, fontsize=9.5, color=st.INK_SECONDARY)
     ax.set_ylim(-0.7, n - 0.3)
-    ax.set_xlim(0, min(1.0, top * 1.22))
-    ax.set_xticks([t / 100 for t in range(0, 101, 10) if t / 100 <= min(1.0, top * 1.22)])
-    st.percent_axis(ax, "x")
-    st.style_axes(ax, grid="x", baseline="left")
+    ax.set_xlim(min(vals) - span * 0.28, max(vals) + span * 0.28)
+    # レンジが狭いと整数%では「30% 30% 31% 31%」と同じ数字が並ぶ。桁を足して区別する。
+    from matplotlib.ticker import MaxNLocator
+
+    ax.xaxis.set_major_locator(MaxNLocator(nbins=5))
+    st.percent_axis(ax, "x", decimals=1 if span < 0.06 else 0)
+    st.style_axes(ax, grid=None, baseline=None)
+    ax.annotate(("全社平均" if jp else "average"), (mean, n - 0.55),
+                xytext=(4, 0), textcoords="offset points", ha="left", va="center",
+                fontsize=9, color=st.INK_MUTED, annotation_clip=False)
     st.axis_note(ax, x_text=("上位3発明者の合計シェア（CR3）" if jp else "top-3 inventor share (CR3)"))
     st.header(
         fig,
-        ("キーパーソン集中度 CR3 ランキング" if jp else "Key-person concentration CR3 ranking")
+        ("キーパーソン集中度 CR3（全社平均との差）" if jp else "Key-person concentration CR3 vs average")
         + ctx.title_suffix,
-        sub=("上位3人だけで社内出願の何割を占めるか。高いほど属人リスクが大きい" if jp else ""),
+        sub=("上位3人で社内出願の何割を占めるか。線が右へ伸びるほど平均より属人的"
+             if jp else "distance from the cross-company average"),
     )
     st.footer(fig, (
-        f"対象 {n}社 ・ 個人名は非表示（匿名ランクのみ） ・ 数値はCSV inventor_concentration.csv"
-        if jp else f"{n} companies, anonymised ranks"
+        f"対象 {n}社 ・ 縦線=全社平均 {mean * 100:.0f}% ・ 個人名は非表示 ・ "
+        "数値はCSV inventor_concentration.csv"
+        if jp else f"{n} companies, vertical line = average"
     ))
     p = ctx.fig_dir / "inventor_cr3_ranking.png"
     st.save(fig, p)

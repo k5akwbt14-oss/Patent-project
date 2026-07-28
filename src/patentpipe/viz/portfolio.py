@@ -3,8 +3,8 @@
 1. 強み俯瞰ヒートマップ: 行=会社, 列=技術(分野), 色=RTA(1.0中心の発散カラーマップ)。
    RTA>1 が「強み」色。各マスにRTA数値。レンジは 1.0 を中心に**左右対称**にする
    （TwoSlopeNorm の非対称レンジは弱い側/強い側で濃さの意味が変わり誤読を生む）。
-2. 伸び率×規模バブル: X=count, Y=cagr, サイズ=count, 色=RTA, ラベル=技術名。
-   右上×高RTA が「次の柱」。会社ごとの small multiples（軸は全社共通＝比較可能）。
+2. 技術別 伸び率ドットプロット: 1行=技術, 点=各社のCAGR。同じ行に各社が並ぶので
+   「この技術で誰が伸びているか」を1目盛りで比較できる（旧: 会社ごとのバブル）。
 """
 from __future__ import annotations
 
@@ -21,46 +21,6 @@ def _pick_axis(pf: pl.DataFrame) -> str:
     """描画に使う技術軸。分野(field)があれば優先、無ければ ipc_subclass。"""
     axes = pf.get_column("tech_axis").unique().to_list()
     return "field" if "field" in axes else ("ipc_subclass" if axes else "field")
-
-
-def _declutter(ax, points: list[tuple[float, float, str]], fontsize: float = 8.5,
-               min_gap_pt: float = 11.0) -> None:
-    """バブルのラベルを脇に置き、縦に重なる分だけずらして引き出し線で結ぶ。
-
-    points : [(x, y, ラベル), ...]（データ座標）
-    パネル右端にはみ出す位置の点は、ラベルを左側へ回して枠外への流出を防ぐ。
-    """
-    if not points:
-        return
-    y0, y1 = ax.get_ylim()
-    x0, x1 = ax.get_xlim()
-    fig = ax.figure
-    h_pt = ax.get_position().height * fig.get_figheight() * 72.0
-    w_pt = ax.get_position().width * fig.get_figwidth() * 72.0
-    span = (y1 - y0) or 1.0
-    ordered = sorted(points, key=lambda p: p[1])
-    orig = [(p[1] - y0) / span * h_pt for p in ordered]
-    pos = list(orig)
-    for i in range(1, len(pos)):
-        if pos[i] - pos[i - 1] < min_gap_pt:
-            pos[i] = pos[i - 1] + min_gap_pt
-    over = pos[-1] - h_pt
-    if over > 0:
-        shift = min(over, pos[0])
-        pos = [v - shift for v in pos]
-    for (x, y, text), p0, p1 in zip(ordered, orig, pos):
-        dy = p1 - p0
-        # 概算の文字幅（全角=fontsize pt）で右にはみ出すかを判定してから向きを決める
-        need_pt = len(text) * fontsize + 14
-        x_pt = (x - x0) / ((x1 - x0) or 1.0) * w_pt
-        right = x_pt + need_pt <= w_pt
-        arrow = (dict(arrowstyle="-", color=st.BASELINE, linewidth=0.6, shrinkA=0, shrinkB=2)
-                 if abs(dy) > 2.0 else None)
-        ax.annotate(text, (x, y), xytext=(11 if right else -11, dy),
-                    textcoords="offset points", fontsize=fontsize,
-                    color=st.INK_SECONDARY, va="center",
-                    ha="left" if right else "right",
-                    annotation_clip=False, arrowprops=arrow)
 
 
 @register_chart("portfolio")
@@ -124,64 +84,67 @@ def portfolio(ctx: VizContext) -> list[Path]:
     st.save(fig, p1)
     paths.append(p1)
 
-    # ---- (2) 伸び率×規模 バブル（会社ごと small multiples）----
-    bub = base.filter(pl.col("cagr").is_not_null() & pl.col("rta").is_not_null())
-    if bub.height > 0:
-        fig, axes, free = st.page_multiples(len(companies), ncols=2, panel_h=2.05)
-        xs_all = bub.get_column("count").to_list()
-        ys_all = bub.get_column("cagr").to_list()
-        # 軸は全パネル共通。パネルごとに軸が違うと small multiples の意味がなくなる。
-        xpad = (max(xs_all) - min(xs_all)) * 0.16 or 1.0
-        ypad = (max(ys_all) - min(ys_all)) * 0.09 or 0.05
-        xlim = (max(0, min(xs_all) - xpad), max(xs_all) + xpad * 1.6)
-        ylim = (min(ys_all) - ypad, max(ys_all) + ypad)
-        smax = max(xs_all) or 1
-        for idx, cid in enumerate(companies):
-            ax = axes[idx]
-            ax.set_xlim(*xlim)
-            ax.set_ylim(*ylim)
-            ax.axhline(0, color=st.BASELINE, lw=0.8, zorder=1)  # 実線ヘアライン（破線は使わない）
-            cdf = bub.filter(pl.col("company_id") == cid)
-            if cdf.height:
-                x = cdf.get_column("count").to_list()
-                y = cdf.get_column("cagr").to_list()
-                r = cdf.get_column("rta").to_list()
-                names = (cdf.get_column("tech_name") if jp else cdf.get_column("tech_code")).to_list()
-                sizes = [70 + 330 * (c / smax) for c in x]
-                # RTA≒1.0 の円は発散カラーマップの中立色＝ほぼ地の色になるため、
-                # ヘアラインの輪郭を与えて「存在」を担保する（重なりの分離も兼ねる）。
-                ax.scatter(x, y, s=sizes, c=r, cmap=st.DIVERGING, norm=norm,
-                           edgecolors=st.BASELINE, linewidths=0.8, zorder=3)
-                _declutter(ax, list(zip(x, y, names)))
-            ax.text(0, 1.05, ctx.label(cid, id2name.get(cid, cid)), transform=ax.transAxes,
-                    ha="left", va="bottom", fontsize=10.5, fontweight="bold", color=st.INK)
-            st.percent_axis(ax, "y")
-            st.style_axes(ax, grid="y")
-            # 目盛りラベルは左端列・最下段だけ（同じ数字の反復が Excel 感を生む）
-            if not st.is_left_panel(fig, idx):
-                ax.set_yticklabels([])
-            if not st.is_bottom_panel(fig, idx):
-                ax.set_xticklabels([])
-        if free:
-            x, y, w, h = free[0]
-            top = y + h * 1.05  # 見出しの高さをパネル題に揃える
-            fig.text(x, top, ("読み方" if jp else "how to read"), ha="left", va="top",
-                     fontsize=9, color=st.INK_MUTED)
-            fig.text(x, top - 0.30 / fig.get_figheight(),
-                     ("横軸＝件数、縦軸＝CAGR。\n右へ行くほど数が多く、\n上へ行くほど伸びている。\n円の大きさ＝件数、\n色＝RTA（赤が相対的な強み）。\n軸レンジは全パネル共通。"
-                      if jp else "x = count, y = CAGR,\nsize = count, colour = RTA.\nShared axes across panels."),
-                     ha="left", va="top", fontsize=9, color=st.INK_SECONDARY, linespacing=1.65)
+    # ---- (2) 技術別 伸び率ドットプロット（1枚）----
+    # 旧: 会社ごと small multiples のバブル（x=件数, y=CAGR, サイズ=件数, 色=RTA）。
+    # 位置・面積・色に3つの量を載せると、どれも正確には読めない上に
+    # パネルを跨いだ比較（＝この図の目的）が視線移動でしか行えなかった。
+    # 新: 1行=技術、点=各社のCAGR。**同じ行の中で各社が横に並ぶ**ので比較が1目盛りで済む。
+    #     件数は隣接の RTAヒートマップとCSVが持つ（1枚に詰め込まない）。
+    dot = base.filter(pl.col("cagr").is_not_null())
+    if dot.height > 0:
+        # 行の並びは全社合計件数の多い順（＝業界での大きさ順）
+        order = (
+            dot.group_by(["tech_code", "tech_name"])
+            .agg(pl.col("count").sum().alias("n"))
+            .sort("n", descending=True)
+        )
+        rows = order.get_column("tech_code").to_list()
+        row_labels = (order.get_column("tech_name") if jp else order.get_column("tech_code")).to_list()
+        nrow = len(rows)
+
+        fig, ax = st.page(height=st.PAD_T + nrow * 0.62 + 0.92, pad_l=1.85)
+        vals = dot.get_column("cagr").to_list()
+        lo, hi = min(vals), max(vals)
+        pad = (hi - lo) * 0.12 or 0.02
+        ax.set_xlim(lo - pad, hi + pad)
+        ax.set_ylim(nrow - 0.5, -0.5)
+
+        for i, tc in enumerate(rows):
+            sub = dot.filter(pl.col("tech_code") == tc)
+            ys = sub.get_column("cagr").to_list()
+            if len(ys) > 1:
+                # 各社の散らばりを1本のヘアラインで示す（点だけだと行の幅が読めない）
+                ax.plot([min(ys), max(ys)], [i, i], color=st.GRID, linewidth=1.4,
+                        solid_capstyle="round", zorder=1)
+            for r in sub.iter_rows(named=True):
+                ax.plot([r["cagr"]], [i], marker=st.company_marker(r["company_id"]),
+                        markersize=7, color=st.company_color(r["company_id"]),
+                        markeredgecolor=st.SURFACE, markeredgewidth=1.2,
+                        linestyle="none", zorder=3)
+
+        ax.axvline(0, color=st.BASELINE, linewidth=0.9, zorder=2)  # 増減の境目
+        ax.set_yticks(range(nrow))
+        ax.set_yticklabels(row_labels, fontsize=9.5, color=st.INK_SECONDARY)
+        st.percent_axis(ax, "x")
+        st.style_axes(ax, grid="x", baseline=None)
+        st.axis_note(ax, x_text=("CAGR（年平均成長率）" if jp else "CAGR"))
+        st.series_key(
+            fig,
+            [(ctx.label(c, id2name.get(c, c)), st.company_color(c)) for c in companies],
+            title=("企業" if jp else "companies"),
+        )
         st.header(
             fig,
-            ("伸び率×規模で見る技術ポートフォリオ" if jp else "Growth x size portfolio") + ctx.title_suffix,
-            sub=("横=件数 / 縦=CAGR（年平均成長率）。右上にあるほど「大きくて伸びている」＝次の柱の候補"
-                 if jp else "x = count, y = CAGR; colour = RTA"),
+            ("技術別 伸び率くらべ" if jp else "Growth by technology") + ctx.title_suffix,
+            sub=("同じ技術の中で各社の伸び（CAGR）を横に並べる。右にあるほど伸びている"
+                 if jp else "one row per technology; dots are companies"),
         )
         st.footer(fig, (
-            "円の大きさ=件数 / 色=RTA ・ 全パネルで軸レンジ共通 ・ 数値はCSV portfolio.csv"
-            if jp else "shared axes, colour = RTA"
+            "縦線=増減の境目(0%) ・ 灰線=その技術での各社の散らばり ・ "
+            "件数と強み(RTA)は上のヒートマップとCSV portfolio.csv"
+            if jp else "vertical line = 0%; grey line = spread across companies"
         ))
-        p2 = ctx.fig_dir / "portfolio_growth_bubble.png"
+        p2 = ctx.fig_dir / "portfolio_growth_dots.png"
         st.save(fig, p2)
         paths.append(p2)
 

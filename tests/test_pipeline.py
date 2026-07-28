@@ -314,6 +314,14 @@ def test_full_pipeline_and_diff(settings: Settings):
     fignames = {p.name for p in figs}
     assert "inventor_dependence_stacked.png" in fignames
     assert "inventor_cr3_ranking.png" in fignames
+    # デザイナー提案で入れ替えた/足した図
+    assert "portfolio_growth_dots.png" in fignames      # 旧: 会社別バブル
+    assert "timeseries_index.png" in fignames           # 起点年=100の指数
+    assert "ipc_section_trend.png" in fignames          # 主戦場1セクションの折れ線
+    # ライフサイクル2種
+    assert "tech_lifecycle.png" in fignames
+    assert "rights_lifecycle.png" in fignames
+    assert "problem_solution_map.png" in fignames
     assert any(n.startswith("inventor_pareto_") for n in fignames)
     assert "portfolio_rta_heatmap.png" in fignames
     assert "grant_lead_time_by_field.png" in fignames

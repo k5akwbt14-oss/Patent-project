@@ -100,6 +100,7 @@ TITLE_Y = 0.30   # 題の上端位置
 SUB_Y = 0.58     # 副題の上端位置
 FOOT_Y = 0.24    # フッターのベースライン位置（下端から）
 STAMP_Y = 0.09   # 来歴スタンプのベースライン（フッターより下・右寄せ。注記と衝突させない）
+_RIGHT_RESERVE = 0.34   # フッター行の右側は x軸の単位注記の指定席として空ける
 
 # ヒートマップのセル寸法（2枚の見た目を揃えるため共通定数にする）
 HEAT_CELL_W = 1.46
@@ -338,7 +339,9 @@ def footer(fig, text: str) -> None:
     """
     p = fig._page
     x = p["pad_l"] / p["width"]
-    max_pt = (p["width"] - p["pad_l"] - PAD_R) * 72.0
+    # 右端は x軸の単位注記(axis_note)の指定席。ここへ食い込ませない
+    # （同じベースラインに置かれるため、長い注記と必ず重なる）。
+    max_pt = (p["width"] - p["pad_l"] - PAD_R) * 72.0 * (1.0 - _RIGHT_RESERVE)
     lines = _fit_lines(text, max_pt, fontsize=8)
     for i, line in enumerate(reversed(lines)):
         y = (FOOT_Y + i * 0.13) / p["height"]

@@ -78,3 +78,66 @@ def timeseries(ctx: VizContext) -> list[Path]:
         st.save(fig, p)
         paths.append(p)
     return paths
+
+
+@register_chart("timeseries_index")
+def timeseries_index(ctx: VizContext) -> list[Path]:
+    """出願件数を「起点年=100」に指数化した1枚。
+
+    絶対件数の折れ線は、規模が10倍違う会社を並べると**大きい会社の形しか見えない**。
+    誰が伸びたか/縮んだかを比べたいときは水準を揃える必要がある。
+    起点は各社共通の最初の年（通常は対象期間の開始年）で固定する。
+    """
+    ts = ctx.results.get("applications_timeseries")
+    if ts is None or ts.height == 0:
+        return []
+    sub = ts.filter(pl.col("basis") == "application")
+    if sub.height == 0:
+        return []
+
+    years_sorted = sorted(sub.get_column("year").unique().to_list())
+    base_year = years_sorted[0]
+    jp = ctx.jp_ok
+    cids = sorted(sub.get_column("company_id").unique().to_list(), key=st.company_slot)
+
+    fig, ax = st.page(height=5.5)
+    ends: list[tuple[float, str, str]] = []
+    drawn = 0
+    for cid in cids:
+        cdf = sub.filter(pl.col("company_id") == cid).sort("year")
+        base_rows = cdf.filter(pl.col("year") == base_year)
+        if base_rows.height == 0 or not base_rows.get_column("count")[0]:
+            continue  # 起点年に出願が無い社は指数化できない（0除算）ので描かない
+        base = base_rows.get_column("count")[0]
+        years = cdf.get_column("year").to_list()
+        idx = [c / base * 100 for c in cdf.get_column("count").to_list()]
+        color = st.company_color(cid)
+        ax.plot(years, idx, color=color, linewidth=1.8, solid_capstyle="round")
+        st.line_end(ax, years[-1], idx[-1], color, st.company_marker(cid))
+        ends.append((idx[-1], ctx.label(cid, cdf.get_column("company_name")[0]), color))
+        drawn += 1
+    if not drawn:
+        return []
+
+    ax.axhline(100, color=st.BASELINE, linewidth=0.9, zorder=1)  # 起点＝100の基準線
+    ax.set_xlim(years_sorted[0], years_sorted[-1])
+    ax.set_xticks(_year_ticks(years_sorted))
+    ax.set_ylim(bottom=0)
+    st.style_axes(ax, grid="y")
+    st.axis_note(ax, y_text=(f"{base_year}年=100" if jp else f"{base_year}=100"),
+                 x_text=("出願年" if jp else "Application year"))
+    st.rail_labels(ax, ends)
+    st.header(
+        fig,
+        (f"出願件数の推移（{base_year}年=100）" if jp else f"Applications indexed ({base_year}=100)")
+        + ctx.title_suffix,
+        sub=("規模の違いを揃えて「伸び方」だけを比べる。100の線より上なら起点年より多い"
+             if jp else "levels normalised to compare growth, not size"),
+    )
+    st.footer(fig, (
+        f"対象 {drawn}社 ・ {years_sorted[0]}–{years_sorted[-1]}年 ・ 件数そのものは別図/CSV applications_timeseries.csv"
+        if jp else f"{drawn} companies, indexed to {base_year}"
+    ))
+    p = ctx.fig_dir / "timeseries_index.png"
+    st.save(fig, p)
+    return [p]

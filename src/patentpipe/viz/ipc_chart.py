@@ -10,6 +10,7 @@ import polars as pl
 
 from . import style as st
 from .registry import VizContext, register_chart
+from .timeseries_chart import _year_ticks   # 年目盛りの間引きは全図で同じ規則にする
 
 # 色・インクは共通デザイン（style.py）から。ここでは別名だけ用意する。
 SEQ_BLUE = st.SEQ_BLUE_SOFT   # 量(構成比)向け 単一色相ブルー 明→暗（最暗端は抑える）
@@ -165,3 +166,77 @@ def ipc_composition(ctx: VizContext) -> list[Path]:
     st.save(fig, p2)
     paths.append(p2)
     return paths
+
+
+@register_chart("ipc_section_trend")
+def ipc_section_trend(ctx: VizContext) -> list[Path]:
+    """主要1セクションだけを取り出した折れ線（全社比較）。
+
+    積み上げ棒は「その年の内訳」は読めるが、**特定セクションの経年変化**は
+    積み上がる位置が毎年ずれるため目で追えない（積み上げ図の構造的な弱点）。
+    主戦場となるセクションを1つ選び、構成比の推移を素直な折れ線で並べる。
+    """
+    ipc = ctx.results.get("ipc_composition")
+    if ipc is None or ipc.height == 0:
+        return []
+    base = ipc.filter(
+        (pl.col("basis") == "application")
+        & (pl.col("ipc_basis") == "primary")
+        & (pl.col("scheme") == "ipc_section")
+    )
+    if base.height == 0:
+        return []
+
+    # 主戦場＝全社の件数合計が最大のセクション
+    top = (
+        base.group_by("code").agg(pl.col("count").sum().alias("n"))
+        .sort("n", descending=True)
+    )
+    section = top.get_column("code")[0]
+    sec = base.filter(pl.col("code") == section)
+    years = sorted(sec.get_column("year").unique().to_list())
+    if len(years) < 2:
+        return []
+
+    jp = ctx.jp_ok
+    cids = sorted(sec.get_column("company_id").unique().to_list(), key=st.company_slot)
+    fig, ax = st.page(height=5.2)
+    ends: list[tuple[float, str, str]] = []
+    for cid in cids:
+        cdf = sec.filter(pl.col("company_id") == cid).sort("year")
+        if cdf.height == 0:
+            continue
+        color = st.company_color(cid)
+        xs = cdf.get_column("year").to_list()
+        ys = cdf.get_column("ratio").to_list()
+        ax.plot(xs, ys, color=color, linewidth=1.8, solid_capstyle="round")
+        st.line_end(ax, xs[-1], ys[-1], color, st.company_marker(cid))
+        ends.append((ys[-1], ctx.label(cid, cdf.get_column("company_name")[0]), color))
+    if not ends:
+        return []
+
+    ax.set_xlim(years[0], years[-1])
+    ax.set_xticks(_year_ticks(years))
+    # 上限は「全期間の最大値」基準。終点だけで決めると空白だらけの版面になる
+    ax.set_ylim(0, min(1.0, max(sec.get_column("ratio").to_list()) * 1.25))
+    st.percent_axis(ax, "y")
+    st.style_axes(ax, grid="y")
+    label = _section_label(section, jp).replace("\n", " ")
+    st.axis_note(ax, y_text=(f"{label} の構成比" if jp else f"share of {section}"),
+                 x_text=("出願年" if jp else "Application year"))
+    st.rail_labels(ax, ends)
+    st.header(
+        fig,
+        (f"主戦場セクション {label} の構成比推移" if jp else f"Share trend of IPC section {section}")
+        + ctx.title_suffix,
+        sub=("積み上げ棒では追えない「1セクションの増減」だけを取り出した図"
+             if jp else "single section extracted from the stacked view"),
+    )
+    st.footer(fig, (
+        f"筆頭IPC・出願年基準 ・ 全社の件数が最大のセクションを自動選択 ・ "
+        f"数値はCSV ipc_composition.csv"
+        if jp else f"primary IPC, largest section"
+    ))
+    p = ctx.fig_dir / "ipc_section_trend.png"
+    st.save(fig, p)
+    return [p]
