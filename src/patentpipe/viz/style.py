@@ -99,6 +99,7 @@ RULE_Y = 0.86    # 区切りヘアラインの位置（上端からのインチ�
 TITLE_Y = 0.30   # 題の上端位置
 SUB_Y = 0.58     # 副題の上端位置
 FOOT_Y = 0.24    # フッターのベースライン位置（下端から）
+STAMP_Y = 0.09   # 来歴スタンプのベースライン（フッターより下・右寄せ。注記と衝突させない）
 
 # ヒートマップのセル寸法（2枚の見た目を揃えるため共通定数にする）
 HEAT_CELL_W = 1.46
@@ -284,11 +285,31 @@ def header(fig, text: str, sub: str = "", size: int = 15) -> None:
                           color=GRID, linewidth=0.9, solid_capstyle="butt"))
 
 
+# 図に刻む来歴（run_id 等）。generate_figures が実行ごとに差し替える。
+# PNGだけ切り出して人に見せたときも「どのデータのどの条件か」が図の中に残るようにする。
+_STAMP = ""
+
+
+def set_stamp(text: str) -> None:
+    """全図のフッター末尾に付ける来歴スタンプを設定する（空なら付けない）。"""
+    global _STAMP
+    _STAMP = text or ""
+
+
 def footer(fig, text: str) -> None:
-    """対象範囲・読み方の注記。左下・muted・8pt で固定。"""
+    """対象範囲・読み方の注記。左下・muted・8pt で固定。
+
+    来歴スタンプ(set_stamp)があれば、フッターより一段下の右端に小さく置く。
+    フッターと同じ行に置くと x軸の単位注記(axis_note)と衝突するため、行を分ける。
+    版面の高さは変えない（PAD_B の余白内に収める）。
+    """
     p = fig._page
-    fig.text(p["pad_l"] / p["width"], FOOT_Y / p["height"], text,
+    x = p["pad_l"] / p["width"]
+    fig.text(x, FOOT_Y / p["height"], text,
              ha="left", va="baseline", fontsize=8, color=INK_MUTED)
+    if _STAMP:
+        fig.text((p["width"] - PAD_R) / p["width"], STAMP_Y / p["height"], _STAMP,
+                 ha="right", va="baseline", fontsize=7, color=INK_MUTED)
 
 
 def axis_note(ax, y_text: str = "", x_text: str = "") -> None:

@@ -68,13 +68,21 @@ def generate_figures(
     out_base: Path | None = None,
     field_id: str = "all",
     field_name: str = "全分野",
+    prov=None,
 ) -> list[Path]:
     """登録済みの全chartを実行し、生成したPNGパス一覧を返す。
 
     out_base を指定すると <out_base>/figures/ に保存（分野別出力の隔離に使う）。
     field_name はグラフ題への付記に使う。
+    prov (RunProvenance) を渡すと、全図のフッター右端に来歴スタンプを刻む。
     """
     style.apply_base_rc()  # 共通デザイン（色・罫線・凡例）。※font.family は触らない
+    # 図単体で出回っても出所が分かるように。合成データの図には警告を出す。
+    if prov is not None:
+        mark = "【合成データ】" if getattr(prov, "is_synthetic", False) else ""
+        style.set_stamp(f"{mark}{prov.run_id} · {prov.dataset_version}")
+    else:
+        style.set_stamp("")
     jp_ok = _setup_font()  # 日本語フォント設定は rcParams 適用後に行う
     base = out_base or settings.output
     fig_dir = base / "figures"

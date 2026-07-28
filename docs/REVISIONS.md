@@ -12,6 +12,8 @@
    python -m patentpipe.cli all          # 全分野: output/ に CSV + figures/PNG
    python -m patentpipe.cli analyze --field <field_id>   # 分野別: output/fields/<id>/
    python -m patentpipe.cli list-fields  # 分野一覧
+   python -m patentpipe.cli doctor       # データ健診
+   python -m patentpipe.cli audit        # 出力の来歴＋改変チェック（docs/AUDIT.md）
    pytest -q                             # 健全性チェック
    ```
 3. `output/figures/*.png` と `output/*.csv` を見て、下の「未対応」に修正コメントを追記。
@@ -46,11 +48,18 @@
   `tag` を出願年パーティション単位の逐次処理へ（メモリが年数に依存しなくなった）。
 - テスト 2本 → 24本。
 
+### round-3（2026-07-28）で入ったもの
+- **監査可能性**（合意事項1）を実装。全CSVの最終列に `run_id`、同じディレクトリに
+  `run_manifest.json`（データ版・抽出日時・絞り込み条件・行数・SHA256）。
+  `doctor` の `quality_report.json` にも同じ `dataset_version` を書き、
+  **数字と健診が同じデータを見ているか**を機械判定できるようにした。
+  グラフPNGのフッター右下にも同じ刻印（合成データなら `【合成データ】` 付き）。
+  新コマンド `cli audit [--field <id>]`（改変・版ずれがあれば終了コード1）。
+  詳細 → `docs/AUDIT.md`。テスト 24本 → 30本。
+
 ## 次にやる（合意済みの順番）
-1. **監査可能性**（残タスク）: 全CSVに「データ版・抽出日時・絞り込み条件」を刻み、
-   `quality_report.json` と突き合わせられるようにする。「この数字の根拠は？」に機械で答えるため。
-2. 役割ベース配色（記事ごとに `protagonist`/`rivals`/`industry` を振る。色そのものは固定パレット）
-3. fact pack（記事執筆用の機械可読な事実JSON。`claimable` フラグ付き）＋原稿の数値突合スクリプト
+1. 役割ベース配色（記事ごとに `protagonist`/`rivals`/`industry` を振る。色そのものは固定パレット）
+2. fact pack（記事執筆用の機械可読な事実JSON。`claimable` フラグ付き）＋原稿の数値突合スクリプト
    ※**記事の執筆自体はHDD実データ到着後**。合成データでは配管の動作確認まで。
 
 ## 未対応 / 次に見るもの（オーナー追記歓迎）

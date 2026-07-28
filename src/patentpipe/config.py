@@ -52,6 +52,8 @@ class Settings:
     encoding: str
     gsheet_enabled: bool
     docstore: dict[str, Any]
+    # 全CSVの最終列に run_id を刻むか（監査用。詳細は provenance.py）
+    stamp_run_id: bool = True
 
     @classmethod
     def load(cls, path: Path | None = None) -> "Settings":
@@ -77,6 +79,7 @@ class Settings:
             encoding=str(outfmt.get("encoding", "utf-8-sig")),
             gsheet_enabled=bool(outfmt.get("gsheet_enabled", False)),
             docstore=dict(raw.get("docstore", {"type": "null"}) or {"type": "null"}),
+            stamp_run_id=bool(outfmt.get("stamp_run_id", True)),
         )
 
 

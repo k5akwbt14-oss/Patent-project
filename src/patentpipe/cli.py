@@ -11,6 +11,7 @@
   python -m patentpipe.cli viz [--field <id>]      # 分析結果→確認用グラフPNG
   python -m patentpipe.cli all [--field <id>]      # sample→extract→tag→analyze→viz 通し
   python -m patentpipe.cli doctor [--strict]       # データ健診（欠損/矛盾/名寄せ/分野判定）
+  python -m patentpipe.cli audit [--field <id>]    # 出力の来歴表示＋CSV改変チェック
   python -m patentpipe.cli houjin-import --source <csv|zip>  # 法人番号 全件データを索引化
   python -m patentpipe.cli houjin-match            # 対象社の法人番号候補を出す
   python -m patentpipe.cli list-fields             # 定義済み分野(技術セグメント)の一覧
@@ -46,24 +47,65 @@ def _run_sample(with_diff: bool = False) -> None:
 def cmd_analyze(
     settings: Settings, metrics: list[str] | None = None, field_id: str | None = None
 ) -> None:
+    from . import provenance
+
     results = analyze_pkg.run_metrics(settings, metrics, field_id=field_id)
-    write_all(results, settings, out_dir=field_output_dir(settings, field_id))
+    prov = provenance.build(settings, field_id=field_id, metrics=list(results.keys()))
+    write_all(results, settings, out_dir=field_output_dir(settings, field_id), prov=prov)
 
 
 def cmd_viz(settings: Settings, field_id: str | None = None) -> None:
-    """分析結果からグラフPNGを生成（output[/fields/<id>]/figures/）。"""
+    """分析結果からグラフPNGを生成（output[/fields/<id>]/figures/）。
+
+    直前の analyze が残した run_manifest.json があれば、その run_id を図にも刻む
+    （CSVと図が同じ数字を指していることを保証するため）。無ければ新たに組み立てる。
+    """
     from .viz import generate_figures
     from .config import get_field
+    from . import provenance
 
     results = analyze_pkg.run_metrics(settings, field_id=field_id)
     fobj = get_field(field_id) if (field_id and field_id != "all") else None
+    out_base = field_output_dir(settings, field_id)
+
+    man = provenance.load_run_manifest(out_base)
+    prov = provenance.build(settings, field_id=field_id, metrics=list(results.keys()))
+    if man and man.get("dataset_version") == prov.dataset_version:
+        prov = provenance.RunProvenance(**{
+            k: man[k] for k in (
+                "run_id", "dataset_version", "data_source", "extracted_at",
+                "generated_at", "code_version", "config_digest", "filters",
+                "companies", "metrics",
+            ) if k in man
+        })
+
     generate_figures(
         results,
         settings,
-        out_base=field_output_dir(settings, field_id),
+        out_base=out_base,
         field_id=(field_id or "all"),
         field_name=(fobj.name if fobj else "全分野"),
+        prov=prov,
     )
+
+
+def cmd_audit(settings: Settings, field_id: str | None = None) -> int:
+    """出力の来歴を表示し、現物CSVと run_manifest.json を突き合わせる。
+
+    「この数字の根拠は？」に答えるための入口。改変・版ずれがあれば終了コード1。
+    """
+    from . import provenance
+
+    out_dir = field_output_dir(settings, field_id)
+    man, results = provenance.verify(out_dir)
+    if man is None:
+        print(f"[audit] {out_dir} に run_manifest.json がありません。"
+              "先に analyze を実行してください。")
+        return 1
+    print(provenance.render_audit(man, results))
+    bad = [r for r in results if r["status"] != "ok"]
+    stale = (man.get("quality_report") or {}).get("stale")
+    return 1 if (bad or stale) else 0
 
 
 def cmd_doctor(settings: Settings, strict: bool = False) -> int:
@@ -186,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
         "command",
         choices=[
             "sample", "extract", "tag", "analyze", "viz", "all",
-            "doctor", "houjin-import", "houjin-match",
+            "doctor", "audit", "houjin-import", "houjin-match",
             "fetch-text", "list", "list-fields",
         ],
         help="実行するコマンド",
@@ -229,6 +271,8 @@ def main(argv: list[str] | None = None) -> int:
         cmd_viz(settings, field_id=args.field)
     elif args.command == "doctor":
         return cmd_doctor(settings, strict=args.strict)
+    elif args.command == "audit":
+        return cmd_audit(settings, field_id=args.field)
     elif args.command == "houjin-import":
         return cmd_houjin_import(settings, args.source)
     elif args.command == "houjin-match":

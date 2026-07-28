@@ -2,6 +2,11 @@
 
 分析結果の DataFrame を UTF-8 BOM付きCSV（Excel文字化け防止）で output/ に書き出す。
 Googleスプレッドシート出力は口だけのスタブ（既定は無効）。
+
+書き出しは必ず**来歴の刻印**を伴う（provenance.py）:
+  - 各CSVの最終列に `run_id`
+  - 同じディレクトリに `run_manifest.json`（データ版・抽出日時・絞り込み条件・SHA256）
+出力単体でも「どのデータのどの条件で作った数字か」が辿れるようにするため。
 """
 from __future__ import annotations
 
@@ -10,6 +15,8 @@ from pathlib import Path
 import polars as pl
 
 from .config import Settings
+from . import provenance as prov_mod
+from .provenance import RunProvenance
 
 
 def field_output_dir(settings: Settings, field_id: str | None) -> Path:
@@ -37,14 +44,31 @@ def write_csv(table: pl.DataFrame, name: str, settings: Settings, out_dir: Path 
 
 
 def write_all(
-    results: dict[str, pl.DataFrame], settings: Settings, out_dir: Path | None = None
+    results: dict[str, pl.DataFrame],
+    settings: Settings,
+    out_dir: Path | None = None,
+    prov: RunProvenance | None = None,
+    field_id: str | None = None,
 ) -> list[Path]:
-    """{ベース名: DataFrame} をまとめて書き出し、パス一覧を返す。"""
+    """{ベース名: DataFrame} をまとめて書き出し、パス一覧を返す。
+
+    prov を渡さない場合はここで組み立てる（＝刻印の無いCSVを作らせない）。
+    settings.stamp_run_id=False のときだけ run_id 列を省く（マニフェストは必ず出す）。
+    """
+    out_dir = out_dir or settings.output
+    prov = prov or prov_mod.build(settings, field_id=field_id, metrics=list(results.keys()))
+
     paths: list[Path] = []
+    written: list[tuple[str, pl.DataFrame, Path]] = []
     for name, table in results.items():
-        p = write_csv(table, name, settings, out_dir=out_dir)
+        stamped = prov_mod.stamp(table, prov) if settings.stamp_run_id else table
+        p = write_csv(stamped, name, settings, out_dir=out_dir)
         paths.append(p)
+        written.append((name, stamped, p))
         print(f"[output] {name}: {table.height} 行 -> {p}")
+
+    manifest = prov_mod.write_run_manifest(prov, written, settings, out_dir)
+    print(f"[output] 来歴 {prov.run_id}（{prov.dataset_version}） -> {manifest}")
 
     if settings.gsheet_enabled:
         export_to_gsheet(results, settings)

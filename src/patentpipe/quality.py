@@ -73,6 +73,7 @@ class Check:
 class Report:
     generated_at: str
     data_source: str            # synthetic | jpo_bulk
+    dataset_version: str = ""   # 正準データの版（run_manifest.json と突合するキー）
     sections: list[tuple[str, list[Check]]] = dc_field(default_factory=list)
     tables: dict[str, list[dict]] = dc_field(default_factory=dict)  # JSON向け明細
     meta: dict = dc_field(default_factory=dict)
@@ -432,9 +433,14 @@ def _section_fields(rep: Report, settings: Settings) -> None:
 def run_doctor(settings: Settings | None = None) -> Report:
     settings = settings or Settings.load()
     th = _thresholds(settings)
+    from .provenance import dataset_version
+
     rep = Report(
         generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
         data_source=_detect_data_source(settings),
+        # 健診結果を「どのデータ版に対するものか」で識別する。
+        # 分析CSV側(run_manifest.json)と同じ版なら、数字と健診が対応していると言い切れる。
+        dataset_version=dataset_version(settings),
     )
     lz = load_canonical_lazy(settings)
     rows = _section_overview(rep, settings, lz)
@@ -453,6 +459,7 @@ def write_report(rep: Report, settings: Settings) -> Path:
     payload = {
         "generated_at": rep.generated_at,
         "data_source": rep.data_source,
+        "dataset_version": rep.dataset_version,
         "overall": rep.worst,
         "meta": rep.meta,
         "checks": [
@@ -480,6 +487,8 @@ def render(rep: Report, settings: Settings) -> str:
     lines.append("")
     lines.append(f"  特許データ健診  {_rule('─')[:_W - 18]}")
     lines.append(f"  データ出所: {src}（{rep.data_source}） ・ 実行 {rep.generated_at[:19]}Z")
+    if rep.dataset_version:
+        lines.append(f"  データ版  : {rep.dataset_version}（分析CSVの run_manifest.json と同じ版なら対応が取れています）")
     lines.append("")
 
     for title, checks in rep.sections:

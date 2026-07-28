@@ -31,6 +31,7 @@ python -m patentpipe.cli extract [--mode full|diff]  # 生データ→正準Parq
 python -m patentpipe.cli tag                         # 企業タグ付与
 python -m patentpipe.cli analyze [--metrics ...] [--field <id>]  # 分析CSV（分野で絞れる）
 python -m patentpipe.cli viz [--field <id>]          # 確認用グラフPNG
+python -m patentpipe.cli audit [--field <id>]        # 出力の来歴表示＋CSV改変チェック（詳細 docs/AUDIT.md）
 python -m patentpipe.cli list-fields                 # 定義済み分野(技術セグメント)一覧
 python -m patentpipe.cli fetch-text                  # ウォッチリスト本文取得（スタブ）
 python -m patentpipe.cli list                        # 登録済み指標一覧

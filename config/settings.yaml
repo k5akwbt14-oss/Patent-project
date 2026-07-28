@@ -90,6 +90,10 @@ output_format:
   encoding: "utf-8-sig"
   # Googleスプレッドシート出力（スタブ。既定は無効）。
   gsheet_enabled: false
+  # 全CSVの最終列に run_id（実行ID）を刻む。run_manifest.json と join して
+  # 「どのデータ版を・いつ抽出し・どの条件で絞ったか」を機械で辿るための鍵。
+  # false にすると列は消えるが run_manifest.json は出続ける（照合はSHA256で可能）。
+  stamp_run_id: true
 
 # 明細書本文オンデマンド取得層（本番索引には本文を混ぜない。ローカル専用）。
 # type: null(未接続/既定) | hdd(別HDDの全文) | api(JPO/商用API) ※hdd/apiは将来実装。
