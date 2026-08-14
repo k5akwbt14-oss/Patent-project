@@ -1,53 +1,25 @@
 # profile=xml  master=appm
 # image : P2003-25(01-01)20040317-XML.ISO
 # member: /patent/appm/contents/data0001/0001.xml
-# レコード数: 300
+# レコード数: 100
 
 ## 項目ごとの充足率
-  application_number           300/300  100.0%
-  application_date             300/300  100.0%
-  publication_number           286/300   95.3%
-  publication_date             286/300   95.3%
-  registration_number          139/300   46.3%
-  registration_date            139/300   46.3%
-  invention_title              300/300  100.0%
-  claim_count                  300/300  100.0%
-  claim_count_registered       168/300   56.0%
-  law                          300/300  100.0%
-  kind_of_application          300/300  100.0%
-  applicants                   300/300  100.0%
-  ipc_codes                    300/300  100.0%
+  application_number           100/100  100.0%
+  application_date             100/100  100.0%
+  publication_number            86/100   86.0%
+  publication_date              86/100   86.0%
+  registration_number           48/100   48.0%
+  registration_date             48/100   48.0%
+  invention_title              100/100  100.0%
+  claim_count                  100/100  100.0%
+  claim_count_registered        49/100   49.0%
+  law                          100/100  100.0%
+  kind_of_application          100/100  100.0%
+  applicants                   100/100  100.0%
+  ipc_codes                    100/100  100.0%
 
 ## 出願人の識別番号 保持率
-  あり: 248 者 (73.8%)
-  なし: 88 者 (26.2%)
+  なし: 88 者 (70.4%)
+  あり: 37 者 (29.6%)
 
 ## 抽出例
-  レコード 1
-    application_number       1978134483
-    application_date         19781102
-    publication_number       1980062013
-    publication_date         19800510
-    registration_number      1469541
-    registration_date        19881214
-    invention_title          経皮吸収性抗炎症剤配合の水性パップ剤
-    claim_count              1
-    claim_count_registered   None
-    law                      1
-    kind_of_application      0000
-    applicants               [('ラク−ル薬品販売株式会社', ''), ('帝国製薬株式会社', ''), ('興和株式会社', ''), ('エスエス製薬株式会社', ''), ('住友製薬株式会社', ''), ('テイカ製薬株式会社', '')]
-    ipc_codes                [('A61K9/70', True), ('A61K9/70', True)]
-  レコード 2
-    application_number       1980127438
-    application_date         19800911
-    publication_number       1982050375
-    publication_date         19820324
-    registration_number      1780318
-    registration_date        19930813
-    invention_title          円板状記録担体
-    claim_count              1
-    claim_count_registered   1
-    law                      1
-    kind_of_application      0000
-    applicants               [('松下電器産業株式会社', '000000582')]
-    ipc_codes                [('G11B27/30', True), ('G11B23/36', False), ('G11B27/00', True), ('G11B23/36', False)]

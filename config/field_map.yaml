@@ -111,128 +111,265 @@ seiri_hyojunka:
   namespaces:
     jp: "http://www.jpo.go.jp"
 
-  profiles:
-    # ======================================================================
-    # SGML期（2001-04〜2004、審判マスタは2019まで一貫してこちら）
-    # 番号の種類ごとに要素名が分かれているので、属性での判別が要らない
-    # ======================================================================
-    sgml:
-      record_tag: "fundamental-article-info"
-      base: "."
-      fields:
-        application_number: "filing-info/application-number/text()"
-        application_date: "filing-info/filing-date/text()"
-        publication_number: "unexamined-publication-info/unexamined-publication-number/text()"
-        publication_date: "unexamined-publication-info/unexamined-publication-date/text()"
-        registration_number: "registration-info/registration-number/text()"
-        registration_date: "registration-info/registration-date/text()"
-        # ★SGML期の発明の名称は**カタカナ**（例: ホウデンカコウノ　セイギヨホウホウ）。
-        #   XML期は漢字。同じ列に混ぜると表示も検索も壊れるので、
-        #   取り込み時に profile 名を残して区別できるようにすること
-        invention_title: "title-of-the-invention-info/text()"
-        claim_count: "number-of-claim-info/number-of-claim-in-application/text()"
-        claim_count_registered: "number-of-claim-info/number-of-claim-in-registration/text()"
-        law: "filing-info/law/text()"
-        kind_of_application: "filing-info/kind-of-application/text()"
-      applicants:
-        container: "applicant-or-attorney-info/applicant-info"
-        name: "name/text()"
-        # 識別番号は古い出願ほど付与率が落ちる（この標本で約50%）
-        id: "identification-number/text()"
-      agents:
-        container: "applicant-or-attorney-info/attorney-info"
-        name: "name/text()"
-        id: "identification-number/text()"
-      priorities:
-        container: "Paris-priority-claim-info"
-        country: "priority-country/text()"
-        number: "priority-claim-number/text()"
-        date: "priority-claim-date/text()"
-      inventors:
-        container: "inventor-or-creator-info/inventor-or-creator"
-        name: "name/text()"
-      ipc:
-        # ★収録箇所が2つあり、**同じコードが両方に載る**（実測例: A61K9/70 が公開時・公告時とも）。
-        #   素直に連結すると件数が二重になるので、パーサ側で (コード, kind) で重複排除し、
-        #   指標に渡すときは kind を選ぶか distinct を取ること
-        containers:
-          # 公開時IPC。件数が多く、技術分野の指標にはこちらを使うのが基本
-          - path: "unexamined-publication-IPC-info/IPC"
-            kind: "unexamined"
-          # 公告時IPC（旧法）。審査を経た分類
-          - path: "examined-publication-IPC-info/IPC"
-            kind: "examined"
-        parts:
-          ["IPC-section", "IPC-class", "IPC-subclass",
-           "IPC-main-group", "IPC-separator", "IPC-sub-group"]
-        primary_flag: "IPC-classification"
-        primary_value: "*"
-        version: "IPC-version"
+  # マスタ別。整理標準化データは6マスタあり、**レコード境界のタグがマスタごとに違う**
+  # （実測。scripts/probe_seiri_ns.py と同じ要領で確認した）:
+  #   appm      SGML <fundamental-article-info>   / XML <jp:infdoc> + jp:fundamental-article-info
+  #   appealm   SGML <appeal-article-info>        / XML版は存在しない（18年間ずっとSGML）
+  #   registrm  SGML <registration-article-info>  / XML <jp:infdoc> + jp:registration-article-info
+  #   cdocm     SGML <internal-appli-cited-doc-info> / XML <jp:infdoc> + jp:internal-appli-cited-doc-info
+  #   searchm   SGML <search-article-info>        / XML <jp:infdoc> + jp:search-article-info
+  #   ipcm      XMLのみ <jp:infdoc> + jp:classification-ipc-info
+  #
+  # 共通の規則性:
+  #   - SGML期は出願番号が filing-info/application-number（全マスタ共通）
+  #   - XML期は application-reference/document-id/doc-number に変わる（接頭辞なし）
+  masters:
+    appm:
+      profiles:
+        # ======================================================================
+        # SGML期（2001-04〜2004、審判マスタは2019まで一貫してこちら）
+        # 番号の種類ごとに要素名が分かれているので、属性での判別が要らない
+        # ======================================================================
+        sgml:
+          record_tag: "fundamental-article-info"
+          base: "."
+          fields:
+            application_number: "filing-info/application-number/text()"
+            application_date: "filing-info/filing-date/text()"
+            publication_number: "unexamined-publication-info/unexamined-publication-number/text()"
+            publication_date: "unexamined-publication-info/unexamined-publication-date/text()"
+            registration_number: "registration-info/registration-number/text()"
+            registration_date: "registration-info/registration-date/text()"
+            # ★SGML期の発明の名称は**カタカナ**（例: ホウデンカコウノ　セイギヨホウホウ）。
+            #   XML期は漢字。同じ列に混ぜると表示も検索も壊れるので、
+            #   取り込み時に profile 名を残して区別できるようにすること
+            invention_title: "title-of-the-invention-info/text()"
+            claim_count: "number-of-claim-info/number-of-claim-in-application/text()"
+            claim_count_registered: "number-of-claim-info/number-of-claim-in-registration/text()"
+            law: "filing-info/law/text()"
+            kind_of_application: "filing-info/kind-of-application/text()"
+          applicants:
+            container: "applicant-or-attorney-info/applicant-info"
+            name: "name/text()"
+            # 識別番号は古い出願ほど付与率が落ちる（この標本で約50%）
+            id: "identification-number/text()"
+          agents:
+            container: "applicant-or-attorney-info/attorney-info"
+            name: "name/text()"
+            id: "identification-number/text()"
+          priorities:
+            container: "Paris-priority-claim-info"
+            country: "priority-country/text()"
+            number: "priority-claim-number/text()"
+            date: "priority-claim-date/text()"
+          inventors:
+            container: "inventor-or-creator-info/inventor-or-creator"
+            name: "name/text()"
+          ipc:
+            # ★収録箇所が2つあり、**同じコードが両方に載る**（実測例: A61K9/70 が公開時・公告時とも）。
+            #   素直に連結すると件数が二重になるので、パーサ側で (コード, kind) で重複排除し、
+            #   指標に渡すときは kind を選ぶか distinct を取ること
+            containers:
+              # 公開時IPC。件数が多く、技術分野の指標にはこちらを使うのが基本
+              - path: "unexamined-publication-IPC-info/IPC"
+                kind: "unexamined"
+              # 公告時IPC（旧法）。審査を経た分類
+              - path: "examined-publication-IPC-info/IPC"
+                kind: "examined"
+            parts:
+              ["IPC-section", "IPC-class", "IPC-subclass",
+               "IPC-main-group", "IPC-separator", "IPC-sub-group"]
+            primary_flag: "IPC-classification"
+            primary_value: "*"
+            version: "IPC-version"
 
-    # ======================================================================
-    # XML期（2004〜2019/9）
-    # SGML期の中身を <jp:infdoc> が包んだ入れ子。base の1段が増える
-    # ======================================================================
-    xml:
-      record_tag: "infdoc"
-      base: "jp:fundamental-article-info"
-      fields:
-        application_number: "application-reference/document-id/doc-number/text()"
-        application_date: "application-reference/document-id/date/text()"
-        # ★publication-reference は公開・公告・登録・公表が**同じ要素名**で混在する
-        #   （実測: 1レコードに1〜3個、平均1.45個）。@jp:kind-of-jp で判別する:
-        #     A  = 公開特許公報       B  = 公告公報（旧法）
-        #     B9 = 特許公報（登録）   NA = 登録（公告を経た旧い案件）
-        #     T  = 公表公報           S  = 国際公開
-        #   先頭を無条件に取る実装だと、レコードにより公開番号だったり登録番号だったりする
-        publication_number: "publication-reference[@jp:kind-of-jp='A']/document-id/doc-number/text()"
-        publication_date: "publication-reference[@jp:kind-of-jp='A']/document-id/date/text()"
-        # 登録は B9（1996年以降＝公告廃止後）と NA（公告を経た旧案件）の2値を拾う。
-        # どちらも printed-with-grant の番号と一致することを実データで確認済み
-        registration_number: "publication-reference[@jp:kind-of-jp='B9' or @jp:kind-of-jp='NA']/document-id/doc-number/text()"
-        registration_date: "publication-reference[@jp:kind-of-jp='B9' or @jp:kind-of-jp='NA']/document-id/date/text()"
-        invention_title: "invention-title/text()"
-        claim_count: "jp:number-of-claim-info/jp:number-of-claim-in-application/text()"
-        claim_count_registered: "jp:number-of-claim-info/jp:number-of-claim-in-registration/text()"
-        law: "jp:law/text()"
-        kind_of_application: "application-reference/@appl-type"
-      applicants:
-        # ★addressbook は lang="ja" と lang="en" の2組が来る（実測: ja 553 / en 253）。
-        #   両方拾うと出願人が **1.46倍** に水増しされ、共同出願者数の指標が壊れる。
-        #   必ず lang='ja' で絞ること
-        # ★接頭辞は article と applicants-agents までで、applicant 以下には付かない
-        container: "jp:applicants-agents-article/jp:applicants-agents/applicant/addressbook[@lang='ja']"
-        name: "name/text()"
-        id: "registered-number/text()"   # 実測: lang=ja の74.3%が保持
-      agents:
-        container: "jp:applicants-agents-article/jp:applicants-agents/agent/addressbook[@lang='ja']"
-        name: "name/text()"
-        id: "registered-number/text()"
-      priorities:
-        container: "Paris-priority-claim-info"
-        country: "priority-country/text()"
-        number: "priority-claim-number/text()"
-        date: "priority-claim-date/text()"
-      inventors:
-        container: "inventors/inventor/addressbook"
-        name: "name/text()"
-      ipc:
-        # ★IPCは1つの文字列ではなく6要素に分解されて入っている。
-        #   XPath の text() では組み立てられないので、**コード側で連結**する。
-        #   例: section=B, class=23, subclass=P, main-group=1, separator=/, sub-group=08
-        #       → "B23P1/08"
-        #   IPC配下はSGML期・XML期とも同じ要素名だが、XML期は全段に jp: が付く
-        containers:
-          - path: "jp:unexamined-publication-IPC-info/jp:IPC"
-            kind: "unexamined"
-          - path: "jp:examined-publication-IPC-info/jp:IPC"
-            kind: "examined"
-        parts:
-          ["jp:IPC-section", "jp:IPC-class", "jp:IPC-subclass",
-           "jp:IPC-main-group", "jp:IPC-separator", "jp:IPC-sub-group"]
-        primary_flag: "jp:IPC-classification"
-        primary_value: "*"
-        version: "jp:version-number"
+        # ======================================================================
+        # XML期（2004〜2019/9）
+        # SGML期の中身を <jp:infdoc> が包んだ入れ子。base の1段が増える
+        # ======================================================================
+        xml:
+          record_tag: "infdoc"
+          base: "jp:fundamental-article-info"
+          fields:
+            application_number: "application-reference/document-id/doc-number/text()"
+            application_date: "application-reference/document-id/date/text()"
+            # ★publication-reference は公開・公告・登録・公表が**同じ要素名**で混在する
+            #   （実測: 1レコードに1〜3個、平均1.45個）。@jp:kind-of-jp で判別する:
+            #     A  = 公開特許公報       B  = 公告公報（旧法）
+            #     B9 = 特許公報（登録）   NA = 登録（公告を経た旧い案件）
+            #     T  = 公表公報           S  = 国際公開
+            #   先頭を無条件に取る実装だと、レコードにより公開番号だったり登録番号だったりする
+            publication_number: "publication-reference[@jp:kind-of-jp='A']/document-id/doc-number/text()"
+            publication_date: "publication-reference[@jp:kind-of-jp='A']/document-id/date/text()"
+            # 登録は B9（1996年以降＝公告廃止後）と NA（公告を経た旧案件）の2値を拾う。
+            # どちらも printed-with-grant の番号と一致することを実データで確認済み
+            registration_number: "publication-reference[@jp:kind-of-jp='B9' or @jp:kind-of-jp='NA']/document-id/doc-number/text()"
+            registration_date: "publication-reference[@jp:kind-of-jp='B9' or @jp:kind-of-jp='NA']/document-id/date/text()"
+            invention_title: "invention-title/text()"
+            claim_count: "jp:number-of-claim-info/jp:number-of-claim-in-application/text()"
+            claim_count_registered: "jp:number-of-claim-info/jp:number-of-claim-in-registration/text()"
+            law: "jp:law/text()"
+            kind_of_application: "application-reference/@appl-type"
+          applicants:
+            # ★addressbook は lang="ja" と lang="en" の2組が来る（実測: ja 553 / en 253）。
+            #   両方拾うと出願人が **1.46倍** に水増しされ、共同出願者数の指標が壊れる。
+            #   必ず lang='ja' で絞ること
+            # ★接頭辞は article と applicants-agents までで、applicant 以下には付かない
+            container: "jp:applicants-agents-article/jp:applicants-agents/applicant/addressbook[@lang='ja']"
+            name: "name/text()"
+            id: "registered-number/text()"   # 実測: lang=ja の74.3%が保持
+          agents:
+            container: "jp:applicants-agents-article/jp:applicants-agents/agent/addressbook[@lang='ja']"
+            name: "name/text()"
+            id: "registered-number/text()"
+          priorities:
+            container: "Paris-priority-claim-info"
+            country: "priority-country/text()"
+            number: "priority-claim-number/text()"
+            date: "priority-claim-date/text()"
+          inventors:
+            container: "inventors/inventor/addressbook"
+            name: "name/text()"
+          ipc:
+            # ★IPCは1つの文字列ではなく6要素に分解されて入っている。
+            #   XPath の text() では組み立てられないので、**コード側で連結**する。
+            #   例: section=B, class=23, subclass=P, main-group=1, separator=/, sub-group=08
+            #       → "B23P1/08"
+            #   IPC配下はSGML期・XML期とも同じ要素名だが、XML期は全段に jp: が付く
+            containers:
+              - path: "jp:unexamined-publication-IPC-info/jp:IPC"
+                kind: "unexamined"
+              - path: "jp:examined-publication-IPC-info/jp:IPC"
+                kind: "examined"
+            parts:
+              ["jp:IPC-section", "jp:IPC-class", "jp:IPC-subclass",
+               "jp:IPC-main-group", "jp:IPC-separator", "jp:IPC-sub-group"]
+            primary_flag: "jp:IPC-classification"
+            primary_value: "*"
+            version: "jp:version-number"
+
+    # ========================================================================
+    # 審判マスタ。★XML版イメージには18年間**一度も入っていない**（SGMLのみ）
+    # 2019-09以降の審判は標準データの 17（共有DB(審判)）で埋める
+    # ========================================================================
+    appealm:
+      profiles:
+        sgml:
+          record_tag: "appeal-article-info"
+          base: "."
+          fields:
+            application_number: "filing-info/application-number/text()"
+            law: "filing-info/law/text()"
+            appeal_number: "appeal-info/appeal-number/text()"
+            appeal_date: "appeal-info/appeal-date/text()"
+            kind_of_appeal: "appeal-info/kind-of-appeal/text()"
+            kind_of_instance: "appeal-info/kind-of-instance/text()"
+            disposition_date: "appeal-info/disposition-in-appeal/disposition-in-appeal-date/text()"
+            kind_of_disposition: "appeal-info/disposition-in-appeal/kind-of-disposition-in-appeal/text()"
+            trial_decision_date: "decision-publication-info/trial-decision-date/text()"
+            registration_number: "registration-info/registration-number/text()"
+            registration_date: "registration-info/registration-date/text()"
+            invention_title: "title-of-the-invention-info/text()"
+
+    # ========================================================================
+    # 登録マスタ。権利者と存続期間。権利移転(M&A追跡)の素材
+    # ========================================================================
+    registrm:
+      profiles:
+        sgml:
+          record_tag: "registration-article-info"
+          base: "."
+          fields:
+            application_number: "filing-info/application-number/text()"
+            application_date: "filing-info/filing-date/text()"
+            law: "filing-info/law/text()"
+            registration_number: "registration-info/registration-number/text()"
+            registration_date: "registration-info/registration-date/text()"
+            expiration_date: "date-of-expiration-info/text()"
+            final_duration_date: "detail-of-registration-info/final-date-of-duration/text()"
+            termination_date: "detail-of-registration-info/termination-of-right-date/text()"
+            register_closing_date: "closed-register-info/register-closing-date/text()"
+            claim_count: "number-of-claim-info/text()"
+            invention_title: "title-of-the-invention-info/text()"
+          # 権利者。出願人と違い「いま誰が持っているか」を表す
+          applicants:
+            container: "holder-of-right-or-attorney-info/holder-of-right-info"
+            name: "name/text()"
+        xml:
+          record_tag: "infdoc"
+          base: "jp:registration-article-info"
+          fields:
+            application_number: "application-reference/document-id/doc-number/text()"
+            application_date: "application-reference/document-id/date/text()"
+            law: "jp:law/text()"
+
+    # ========================================================================
+    # 引用文献マスタ。他社ブロックマトリクス・被引用数（強特許判定）の素材
+    # ★「次回HDD発注が必要」と誤って判断していたが、2001年から19年分ある
+    # ========================================================================
+    cdocm:
+      profiles:
+        sgml:
+          record_tag: "internal-appli-cited-doc-info"
+          base: "."
+          fields:
+            application_number: "filing-info/application-number/text()"
+            law: "filing-info/law/text()"
+            cited_type: "cited-remain-data-info/cited-type/text()"
+            drafting_date: "cited-remain-data-info/drafting-date/text()"
+        xml:
+          record_tag: "infdoc"
+          base: "jp:internal-appli-cited-doc-info"
+          fields:
+            application_number: "application-reference/document-id/doc-number/text()"
+            law: "jp:law/text()"
+
+    # ========================================================================
+    # サーチマスタ。Fターム全件（課題×解決手段マップの軸）とサーチIPC
+    # ★Fタームは theme-code(5桁) と F-term(4桁) が別要素。連結して "3D001AA02" にする
+    # ========================================================================
+    searchm:
+      profiles:
+        sgml:
+          record_tag: "search-article-info"
+          base: "."
+          fields:
+            application_number: "filing-info/application-number/text()"
+            application_date: "filing-info/filing-date/text()"
+            law: "filing-info/law/text()"
+            literature_number: "literature-info/typically-literature-no/text()"
+            public_announcement_date: "literature-info/public-announcement-date/text()"
+          ipc:
+            containers:
+              - path: "IPC-for-search-info/IPC-for-search"
+                kind: "search"
+            parts:
+              ["IPC-section", "IPC-class", "IPC-subclass",
+               "IPC-main-group", "IPC-separator", "IPC-sub-group"]
+            primary_flag: "IPC-classification"
+            primary_value: "*"
+            version: "IPC-version"
+        xml:
+          record_tag: "infdoc"
+          base: "jp:search-article-info"
+          fields:
+            application_number: "application-reference/document-id/doc-number/text()"
+            law: "jp:law/text()"
+
+    # ========================================================================
+    # IPCマスタ。★XMLのみ（2006〜）。IPC第8版への再分類
+    # ★2005-2006の遡及一括 .BIN 7本は、これをISOルート直下に置いている（6.74GB）。
+    #   /patent/<master>/ を歩くだけでは拾えない → docs/HDD_INVENTORY.md §2
+    # ========================================================================
+    ipcm:
+      profiles:
+        xml:
+          record_tag: "infdoc"
+          base: "jp:classification-ipc-info"
+          fields:
+            application_number: "application-reference/document-id/doc-number/text()"
+            publication_number: "publication-reference/document-id/doc-number/text()"
+            law: "jp:law/text()"
 
 # ----------------------------------------------------------------------------
 # 日付の入力フォーマット候補（正準は YYYY-MM-DD に統一）

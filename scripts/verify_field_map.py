@@ -92,8 +92,14 @@ def main() -> int:
     ns = fm["namespaces"]
     ns_prefix, ns_uri = next(iter(ns.items()))
 
+    mcfg = fm["masters"].get(args.master)
+    if not mcfg:
+        print(f"field_map に未定義のマスタ: {args.master}"
+              f"（定義済み: {', '.join(sorted(fm['masters']))}）")
+        return 2
+
     rc = 0
-    for profile, pcfg in fm["profiles"].items():
+    for profile, pcfg in mcfg["profiles"].items():
         fmt = PROFILE_FMT[profile]
         iso = pick_image(fmt, args.master)
         if not iso:
@@ -127,17 +133,19 @@ def main() -> int:
                 row[canon] = vals[0] if vals else None
 
             apps = []
-            for ab in base.xpath(pcfg["applicants"]["container"], namespaces=ns):
-                nm = xp(ab, pcfg["applicants"]["name"], ns)
-                idv = xp(ab, pcfg["applicants"]["id"], ns)
-                if nm:
-                    apps.append((nm[0], idv[0] if idv else ""))
-                    appl_ids["あり" if idv else "なし"] += 1
+            aspec = pcfg.get("applicants")
+            if aspec:
+                for ab in base.xpath(aspec["container"], namespaces=ns):
+                    nm = xp(ab, aspec["name"], ns)
+                    idv = xp(ab, aspec["id"], ns) if "id" in aspec else []
+                    if nm:
+                        apps.append((nm[0], idv[0] if idv else ""))
+                        appl_ids["あり" if idv else "なし"] += 1
             if apps:
                 filled["applicants"] += 1
             row["applicants"] = apps
 
-            ipcs = build_ipc(base, pcfg["ipc"], ns, profile)
+            ipcs = build_ipc(base, pcfg["ipc"], ns, profile) if "ipc" in pcfg else []
             if ipcs:
                 filled["ipc_codes"] += 1
             row["ipc_codes"] = ipcs
