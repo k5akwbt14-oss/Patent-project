@@ -161,6 +161,42 @@ def cmd_houjin_match(settings: Settings) -> int:
     return 0
 
 
+def cmd_schema(table: str | None = None) -> int:
+    """マスタースキーマを表示する。
+
+    「この列はどこ由来で、いつからいつまでデータがあるのか」を毎回コードを読まずに
+    確かめられるようにする。特に**有効期間**は、指標が「データ無し」と「実績ゼロ」を
+    取り違えないための一次情報。
+    """
+    from . import schema as sch
+
+    if table:
+        try:
+            t = sch.get(table)
+        except KeyError as e:
+            print(e)
+            return 2
+        print(f"# {t.name} — {t.grain}\n{t.doc}\n")
+        print(f"主キー: {', '.join(t.primary_key)}")
+        print(f"パーティション: {'/'.join(t.partition_by) or '（分割なし）'}")
+        print("データのある期間:")
+        for cv in t.coverage:
+            print(f"  {cv.source}: {cv.start or '(制限なし)'} 〜 {cv.end or '(制限なし)'}"
+                  + (f"  … {cv.note}" if cv.note else ""))
+        print("列:")
+        for c in t.columns:
+            print(f"  {c.name:<28} {str(c.dtype):<10} {c.doc}")
+        return 0
+
+    print("マスタースキーマ（詳細は --table <名前>）\n")
+    for t in sch.TABLES:
+        span = " / ".join(
+            f"{cv.source}:{cv.start or '…'}〜{cv.end or '…'}" for cv in t.coverage
+        )
+        print(f"  {t.name:<20} {t.grain:<16} 列{len(t.columns):>3}  {span}")
+    return 0
+
+
 def cmd_list() -> None:
     from .analyze.registry import all_metrics
 
@@ -235,6 +271,7 @@ _COMMAND_HELP = [
     ("fetch-text", "ウォッチリストの本文取得（既定は無効のスタブ）"),
     ("list", "登録済み指標の一覧"),
     ("list-fields", "定義済み分野(技術セグメント)の一覧"),
+    ("schema", "マスタースキーマと有効期間を表示（--table で1テーブル詳細）"),
 ]
 
 
@@ -265,9 +302,13 @@ def main(argv: list[str] | None = None) -> int:
         choices=[
             "sample", "extract", "tag", "analyze", "viz", "all",
             "doctor", "audit", "houjin-import", "houjin-match",
-            "fetch-text", "list", "list-fields",
+            "fetch-text", "list", "list-fields", "schema",
         ],
         help="実行するコマンド",
+    )
+    parser.add_argument(
+        "--table", default=None,
+        help="schema で1テーブルだけ詳しく見る（例 --table applicants）",
     )
     parser.add_argument(
         "--source", default=None,
@@ -341,6 +382,8 @@ def _dispatch(args) -> int:
         cmd_list()
     elif args.command == "list-fields":
         cmd_list_fields(settings)
+    elif args.command == "schema":
+        return cmd_schema(args.table)
     return 0
 
 
