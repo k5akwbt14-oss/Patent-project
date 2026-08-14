@@ -17,6 +17,7 @@
 """
 from __future__ import annotations
 
+import shutil
 import time
 from pathlib import Path
 from typing import Iterable, Iterator
@@ -130,6 +131,153 @@ def build_applicant_master(settings: Settings) -> int:
     return merged.height
 
 
+# --- 案件の背骨（1出願=1行）------------------------------------------------
+# 特許は pm*、実用新案は um*。同じ列名なので同じ処理で通る
+CASE_FILES = {
+    "1": ("01/upd_pmac_g_app_case.tsv", "01/upd_pmab_g_appl_case_biblog.tsv"),
+    "2": ("01/upd_umac_g_app_case.tsv", "01/upd_umab_g_appl_case_biblog.tsv"),
+}
+
+# 案件テーブル(ac)から取る列
+AC_COLUMNS = {
+    "acai_app_dt": "application_date",
+    "acup_pub_num": "publication_number",
+    "acup_pub_dt": "publication_date",
+    "acrg_reg_num": "registration_number",
+    "acrg_reg_dt": "registration_date",
+    "acld_final_dspst_typ": "final_disposition",
+    "acld_final_dspst_dt": "final_disposition_date",
+    "acai_app_typ_1": "kind_of_application",
+}
+# 書誌テーブル(ab)から取る列
+AB_COLUMNS = {
+    "abin_invent_title": "invention_title",
+    "abcn_app_claim_cnt": "claim_count",
+    "abcn_reg_claim_cnt": "claim_count_registered",
+    "abpa_parent_app_num": "parent_application_number",
+}
+
+DATE_COLUMNS = ("application_date", "publication_date", "registration_date",
+                "final_disposition_date")
+INT_COLUMNS = ("claim_count", "claim_count_registered")
+
+
+def _std_date(v: str | None):
+    """標準データの日付は YYYYMMDD。0埋めの不正値が混ざるので黙って None にする。"""
+    from .parsers.seiri_iso import parse_yyyymmdd
+    return parse_yyyymmdd(_blank_to_none(v))
+
+
+def build_applications(settings: Settings, laws: Iterable[str] = ("1", "2")) -> int:
+    """案件の背骨を staging へ流す。
+
+    ★**統合はしない。** 走行中の整理標準化バッチが最後に1回だけ統合するので、
+      そこに拾わせる。ここで統合すると本体パーティションの書き込みが競合する。
+    """
+    arc = find_archive(settings, "01.tar.gz")
+    if arc is None:
+        raise FileNotFoundError("01.tar.gz が見つかりません")
+
+    tmp = settings.ssd_work / "staging" / "_std_tmp"
+    tmp.mkdir(parents=True, exist_ok=True)
+    total = 0
+
+    for law in laws:
+        ac_member, ab_member = CASE_FILES[law]
+        print(f"  [law={law}] 案件・書誌を読み込み", flush=True)
+        # ★gzはシークできないので、2ファイルを**1回の通し**で拾う
+        wanted = {ac_member: (AC_COLUMNS, "ac_delete_flg", tmp / f"ac_{law}"),
+                  ab_member: (AB_COLUMNS, "ab_delete_flg", tmp / f"ab_{law}")}
+        for mem, fh in tr.iter_selected(arc, list(wanted)):
+            cols, flag, dest = wanted[mem.name]
+            # ★1,600万行を concat して一度に書かない。
+            #   整理標準化の通し実行が同時に走っているので、ここで数GB取ると
+            #   両方まとめて落ちる。バッチごとに部分Parquetへ吐き、後で lazy に読む
+            dest.mkdir(parents=True, exist_ok=True)
+            n = dropped = part_no = 0
+            for batch in tr.iter_batches(fh, size=BATCH):
+                rows = []
+                for r in batch:
+                    if (r.get(flag) or "").strip() not in ("", "0"):
+                        dropped += 1
+                        continue
+                    app = _blank_to_none(r.get("app_num"))
+                    lw = _blank_to_none(r.get("law_cd"))
+                    if not app or not lw:
+                        continue
+                    row = {"application_number": app, "law_cd": lw}
+                    for src, dst in cols.items():
+                        row[dst] = _blank_to_none(r.get(src))
+                    rows.append(row)
+                if rows:
+                    part_no += 1
+                    pl.DataFrame(rows, infer_schema_length=None).write_parquet(
+                        dest / f"{part_no:05d}.parquet", compression="zstd")
+                    n += len(rows)
+            print(f"    {mem.stem:<42} {n:>11,} 行（削除済み {dropped:,} 除外）",
+                  flush=True)
+
+        ac_d, ab_d = tmp / f"ac_{law}", tmp / f"ab_{law}"
+        if not any(ac_d.glob("*.parquet")):
+            continue
+        lf = pl.scan_parquet(ac_d / "*.parquet")
+        if any(ab_d.glob("*.parquet")):
+            lf = lf.join(pl.scan_parquet(ab_d / "*.parquet"),
+                         on=["application_number", "law_cd"], how="left")
+        total += _write_applications(settings, lf)
+        for d in (ac_d, ab_d):
+            shutil.rmtree(d, ignore_errors=True)
+
+    shutil.rmtree(tmp, ignore_errors=True)
+    return total
+
+
+def _write_applications(settings: Settings, lf: pl.LazyFrame) -> int:
+    """整形して staging の断片として書き出す（出願年でパーティション）。"""
+    from .build_master import COL_IMAGE, _year_from_app_number
+
+    tbl = sch.get("applications")
+    want = {c.name: c.dtype for c in tbl.columns}
+
+    df = lf.collect()
+    if df.is_empty():
+        return 0
+
+    df = df.with_columns([
+        pl.col(c).map_elements(_std_date, return_dtype=pl.Date).alias(c)
+        for c in DATE_COLUMNS if c in df.columns
+    ]).with_columns([
+        pl.col(c).cast(pl.Int32, strict=False).alias(c)
+        for c in INT_COLUMNS if c in df.columns
+    ]).with_columns(
+        pl.col("application_number")
+          .map_elements(_year_from_app_number, return_dtype=pl.Int32)
+          .alias("application_year"),
+        pl.col("parent_application_number").is_not_null().alias("is_divisional")
+        if "parent_application_number" in df.columns
+        else pl.lit(None, dtype=pl.Boolean).alias("is_divisional"),
+        pl.lit("std:01").alias("source"),
+        pl.lit(SNAPSHOT_DATE).alias("ingested_at"),
+        pl.lit("tsv").alias("profile"),
+        pl.lit("std").alias(COL_IMAGE),
+    )
+    for col, dtype in want.items():
+        if col not in df.columns:
+            df = df.with_columns(pl.lit(None, dtype=dtype).alias(col))
+        else:
+            df = df.with_columns(pl.col(col).cast(dtype, strict=False))
+    df = df.select([*want, COL_IMAGE])
+
+    n = 0
+    for (year,), part in df.group_by(["application_year"]):
+        y = "unknown" if year is None else str(year)
+        d = staging_dir(settings) / "applications" / f"year={y}"
+        d.mkdir(parents=True, exist_ok=True)
+        part.write_parquet(d / f"std__{y}.parquet", compression="zstd")
+        n += part.height
+    return n
+
+
 def build(settings: Settings, what: Iterable[str] = ("applicant_master",)) -> dict:
     """標準データの取り込み。いまは申請人登録マスタのみ対応。
 
@@ -140,14 +288,20 @@ def build(settings: Settings, what: Iterable[str] = ("applicant_master",)) -> di
     manifest.setdefault("standard", {})
     result: dict[str, int] = {}
 
+    handlers = {
+        "applicant_master": build_applicant_master,
+        "applications": build_applications,
+    }
     for target in what:
-        if target != "applicant_master":
+        fn = handlers.get(target)
+        if fn is None:
             raise NotImplementedError(
                 f"未対応: {target}。列対応が確定したものから足すこと"
+                f"（対応済み: {', '.join(handlers)}）"
             )
         print(f"[standard] {target} を取り込み中", flush=True)
         t0 = time.time()
-        n = build_applicant_master(settings)
+        n = fn(settings)
         result[target] = n
         manifest["standard"][target] = {
             "rows": n, "at": _now(), "seconds": round(time.time() - t0, 1),

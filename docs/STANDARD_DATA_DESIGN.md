@@ -53,22 +53,55 @@
 **つまり申請人登録マスタ(03)を先に入れておくことが前提になる。**
 これは費用対効果の順番（03が1番）と一致していて、既に取り込み済み。
 
-## 1パスで書ける
+## ★1パスでは書けない（当初の判断は誤りだった）
 
-`app_num` でソート済みかつ**同一出願の行が連続している**ことを実測で確認
-（1964002632 → 1964004683 → 1964013037 と単調増加、同一 app_num の行は隣接）。
+**最初この節には「1パスで書ける」と書いていた。誤りだったので経緯ごと残す。**
 
-したがって **app_num が変わったところで1出願ぶんを確定して吐く**、
-という逐次グループ化で足りる。377M行を2回読む必要はない。
-バッファに載るのは1出願ぶん（数十行）だけなのでメモリも平坦。
+3出願（1964002632 → 1964004683 → 1964013037）を見て「app_num で単調増加、
+同一出願の行は隣接」と判断した。標本が3件では足りなかった。
+400万行で数え直した結果（`scripts/check_pmab_gr_contiguity.py`）:
 
-    行を読む → app_num が変わったら
-      aa 行 → 識別番号があれば applicants/agents をそのまま作る
-             無ければ同じ出願の ae 行を crrspnd_num で引いて名前を補う
-      ii 行 → inventors
-      pp 行 → priorities
-      ds 行 → applications.designated_states
-      na 行 → applications.parent_application_number / is_divisional
+    読了 4,000,000 行 / 359,665 出願
+    分断された出願（一度離れて再登場）: 31,342 件 = 全出願の 8.71%
+      分断の幅: 中央値 48 行 / **最大 2,260,636 行**
+    app_num が減少した箇所（＝ソートされていない）: 22,862
+
+**「app_num が変わったら確定して吐く」逐次グループ化を使うと、
+分断された8.7%の出願の行を取りこぼす**（後から同じ出願番号が再登場しても
+別物として扱われ、出願人が欠けたり `seq` が重複したりする）。
+しかも377M行を流し終えてから気づく類の欠陥になる。
+
+### 正しい設計: 記事別に振り分けてから結合する二段構え
+
+    第1段（解凍1回）: 行を article_id で振り分け、記事別Parquetへ追記
+        aa → staging/_std/aa/*.parquet   （出願人・代理人の識別番号）
+        ae → staging/_std/ae/*.parquet   （識別番号なしの氏名・住所）
+        ii → inventors / pp → priorities / ds → 指定国 / na → 親出願
+    第2段（SSD上・polars lazy）: 出願番号で結合
+        aa ⟕ ae（crrspnd_num）⟕ applicant_master（識別番号）→ applicants / agents
+
+第1段はメモリが平坦（バッチごとに書くだけ）、第2段はSSD上の Parquet 同士の
+結合なのでストリーミングで通せる。**解凍は1回で済む**（30.5GBを2回読まない）。
+
+### 読む量を1割減らせる
+
+`at`・`ga`（計13.5%）は本ファイルに実列が無く、共通列しか埋まっていない。
+振り分けの時点で捨ててよい。
+
+### 各記事の行き先
+
+| `article_id` | 行き先 | 備考 |
+|---|---|---|
+| `aa` | applicants / agents | `abaa_appl_atty_class` 1=出願人 / 2=代理人 |
+| `ae` | （`aa` の名前を補完） | 識別番号が無い出願人だけ。`crrspnd_num` で突合 |
+| `ii` | inventors | 氏名・住所が同じ行にある |
+| `pp` | priorities | |
+| `ds` | applications.designated_states | |
+| `na` | applications.parent_application_number / is_divisional | |
+| `at` `ga` | **捨てる** | 実列が空 |
+
+`repeat_num` は仕様書の主キー構成要素（`law_cd, app_num, article_id, repeat_num`）で、
+記事内の連番。**そのまま `seq` に使える**（重複ゼロを確認）。
 
 ## 副産物: 分割出願が埋まる
 
