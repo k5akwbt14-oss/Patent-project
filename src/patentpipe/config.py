@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -79,6 +80,19 @@ class Settings:
 
     @classmethod
     def load(cls, path: Path | None = None) -> "Settings":
+        """設定を読む。
+
+        `PATENTPIPE_SETTINGS` に別ファイルを指定すると、そちらを使う。
+        **合成サンプル用（既定の settings.yaml）と実データ用を切り替える**ための口。
+        既定を実データに書き換えてしまうと、`cli all` の通し確認や
+        テストが実データ 1,691GB を触りにいく事故が起きるので分けてある。
+
+            set PATENTPIPE_SETTINGS=config\\settings.real.yaml
+        """
+        if path is None:
+            env = os.environ.get("PATENTPIPE_SETTINGS")
+            if env:
+                path = _resolve(repo_root(), env)
         path = path or (config_dir() / "settings.yaml")
         raw = _load_yaml(path)
         root = repo_root()

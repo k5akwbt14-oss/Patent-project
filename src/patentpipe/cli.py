@@ -161,6 +161,35 @@ def cmd_houjin_match(settings: Settings) -> int:
     return 0
 
 
+def cmd_build_master(settings: Settings, limit: int = 0, masters: str = "appm",
+                     keep_staging: bool = False) -> int:
+    """整理標準化ISO → 正規化Parquet（P4）。
+
+    夜間バッチ想定。台帳に載っているイメージは飛ばすので、
+    途中で電源が落ちても同じコマンドで続きから走る。
+
+        set PATENTPIPE_SETTINGS=config\\settings.real.yaml
+        python -m patentpipe.cli build-master --limit 5     # まず数本で確かめる
+        python -m patentpipe.cli build-master               # 全1,135本
+    """
+    from .build_master import build
+
+    if not settings.hdd_raw.exists():
+        print(f"[build-master] 原本が見つかりません: {settings.hdd_raw}")
+        print("  HDDを接続し、PATENTPIPE_SETTINGS=config/settings.real.yaml を設定してください")
+        return 2
+
+    res = build(settings, settings.hdd_raw,
+                masters=[m.strip() for m in masters.split(",") if m.strip()],
+                limit=limit, merge=True, keep_staging=keep_staging)
+    print(f"\n[build-master] 取込 {res['images']}本 / 失敗 {res['failed']} / "
+          f"{res['rows']:,}行")
+    for key, n in sorted(res["merged"].items()):
+        if n:
+            print(f"  {key}: {n:,}行")
+    return 1 if res["failed"] else 0
+
+
 def cmd_schema(table: str | None = None) -> int:
     """マスタースキーマを表示する。
 
@@ -272,6 +301,7 @@ _COMMAND_HELP = [
     ("list", "登録済み指標の一覧"),
     ("list-fields", "定義済み分野(技術セグメント)の一覧"),
     ("schema", "マスタースキーマと有効期間を表示（--table で1テーブル詳細）"),
+    ("build-master", "整理標準化ISO→正規化Parquet（P4・夜間バッチ。--limit で本数制限）"),
 ]
 
 
@@ -302,13 +332,25 @@ def main(argv: list[str] | None = None) -> int:
         choices=[
             "sample", "extract", "tag", "analyze", "viz", "all",
             "doctor", "audit", "houjin-import", "houjin-match",
-            "fetch-text", "list", "list-fields", "schema",
+            "fetch-text", "list", "list-fields", "schema", "build-master",
         ],
         help="実行するコマンド",
     )
     parser.add_argument(
         "--table", default=None,
         help="schema で1テーブルだけ詳しく見る（例 --table applicants）",
+    )
+    parser.add_argument(
+        "--limit", type=int, default=0,
+        help="build-master で取り込むイメージ本数（0=全1,135本）",
+    )
+    parser.add_argument(
+        "--masters", default="appm",
+        help="build-master の対象マスタ（カンマ区切り。例 appm,searchm）",
+    )
+    parser.add_argument(
+        "--keep-staging", action="store_true",
+        help="build-master で統合後も断片を残す（調査用。数十GB残るので通常は不要）",
     )
     parser.add_argument(
         "--source", default=None,
@@ -384,6 +426,8 @@ def _dispatch(args) -> int:
         cmd_list_fields(settings)
     elif args.command == "schema":
         return cmd_schema(args.table)
+    elif args.command == "build-master":
+        return cmd_build_master(settings, args.limit, args.masters, args.keep_staging)
     return 0
 
 

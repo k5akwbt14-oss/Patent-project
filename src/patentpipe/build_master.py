@@ -1,0 +1,414 @@
+"""マスター構築（P4）。整理標準化ISO → 正規化Parquet。
+
+## なぜ既存の extract を使わないか
+`extract._upsert_frame()` はパーティションへ書くたびに `pl.read_parquet()` で
+**そのパーティションを丸ごと読み直す**。これは実データでは完走しない:
+
+  週次イメージは「その週に更新のあったレコード」の寄せ集めなので、
+  1データファイル（約1,000件）の出願年が20〜30年に散る。
+  83,000チャンク × 平均20パーティション ＝ **約166万回のパーティション全書き換え**。
+  しかもパーティションは育つので、後になるほど1回が重くなる。
+
+## 二段構えにする
+    第1段 取込 : パース結果を**追記専用**の断片Parquetへ流す。読み返さない
+    第2段 統合 : 全イメージ読了後、**年ごとに1回だけ** sort-merge で重複解決
+
+書き込み回数が「チャンク×年」から「年×テーブル」に落ちる（166万回 → 数百回）。
+
+## 重複解決の考え方
+同じ出願が複数の週次イメージに現れる（更新のたびに再収録される）。
+**新しいイメージの内容が正**なので、イメージの発行日で並べて最後を採る。
+発行日はファイル名に入っている（例 `P2003-25(01-01)20040317-XML.ISO` → 20040317）。
+
+## 運用前提
+数時間〜十数時間の夜間バッチ。途中で電源が落ちても続きから走ること、
+壊れたイメージ1本で全体が止まらないこと、メモリ8GBに収まることを満たす。
+"""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Iterable, Iterator
+
+import polars as pl
+
+from . import schema as sch
+from .config import Settings, load_field_map
+from .iso_reader import iter_images
+from .parsers.seiri_iso import SeiriIsoParser, SeiriRecord
+
+# イメージ名から発行日を取る（P2003-25(01-01)20040317-XML.ISO → 20040317）
+IMAGE_DATE = re.compile(r"(\d{8})(?:-XML)?\.(?:ISO|BIN)$", re.I)
+
+# 断片の追跡用（どのイメージ由来か）。マスターには残さない
+COL_IMAGE = "_image"
+
+# 1テーブルあたり何行たまったら断片を書き出すか。
+# 大きくすると断片が減って統合が速くなるが、メモリを食う。8GB機の妥協点
+FLUSH_ROWS = 200_000
+
+
+def image_date_of(path: Path) -> str:
+    m = IMAGE_DATE.search(path.name)
+    return m.group(1) if m else "00000000"
+
+
+def staging_dir(settings: Settings) -> Path:
+    return settings.ssd_work / "staging"
+
+
+def manifest_path(settings: Settings) -> Path:
+    return settings.ssd_work / "logs" / "build_manifest.json"
+
+
+# ---------------------------------------------------------------------------
+# レコード → 正規化テーブルの行
+# ---------------------------------------------------------------------------
+
+def _year(value) -> int | None:
+    return value.year if value is not None else None
+
+
+def seiri_to_rows(rec: SeiriRecord, image_date: str, image: str) -> dict[str, list[dict]]:
+    """1レコードを、正規化テーブルごとの行に振り分ける。
+
+    出願番号が無いレコードは**捨てる**。全テーブル共通のキーなので、
+    これが無いと後で誰にも紐づけられない（件数だけ増えて使えない行になる）。
+    """
+    app = rec.fields.get("application_number")
+    if not app:
+        return {}
+
+    law = rec.fields.get("law") or sch.LAW_PATENT
+    year = _year(rec.fields.get("application_date"))
+    # ★勝ち負けの鍵は `ingested_at`（schema が最初から持っている列）。
+    #   内部列で持つと本体に残せず、2回目以降の統合で「どちらが新しいか」を
+    #   判断できなくなる。イメージの発行日をそのまま入れる
+    common = {
+        "application_number": app,
+        "application_year": year,
+        "law_cd": law,
+        "ingested_at": f"{image_date[:4]}-{image_date[4:6]}-{image_date[6:]}",
+        COL_IMAGE: image,
+    }
+    src = f"seiri:{rec.master}"
+    out: dict[str, list[dict]] = {}
+
+    def add(table: str, row: dict) -> None:
+        out.setdefault(table, []).append(row)
+
+    if rec.master == "appm":
+        add("applications", {
+            **common,
+            "application_date": rec.fields.get("application_date"),
+            "publication_number": rec.fields.get("publication_number"),
+            "publication_date": rec.fields.get("publication_date"),
+            "registration_number": rec.fields.get("registration_number"),
+            "registration_date": rec.fields.get("registration_date"),
+            "invention_title": rec.fields.get("invention_title"),
+            "kind_of_application": rec.fields.get("kind_of_application"),
+            "claim_count": _int(rec.fields.get("claim_count")),
+            "claim_count_registered": _int(rec.fields.get("claim_count_registered")),
+            "parent_application_number": None,
+            "is_divisional": None,
+            "final_disposition": None,
+            "final_disposition_date": None,
+            "profile": rec.profile,
+            "source": src,
+        })
+        for i, a in enumerate(rec.applicants, 1):
+            add("applicants", {
+                **common, "seq": i,
+                "applicant_id": a.get("id"), "applicant_name": a.get("name"),
+                "applicant_name_norm": None, "is_representative": i == 1,
+                "profile": rec.profile, "source": src,
+            })
+        for i, a in enumerate(rec.agents, 1):
+            add("agents", {
+                **common, "seq": i,
+                "agent_id": a.get("id"), "agent_name": a.get("name"),
+                "agent_kind": None, "profile": rec.profile, "source": src,
+            })
+        for i, a in enumerate(rec.inventors, 1):
+            add("inventors", {
+                **common, "seq": i,
+                "inventor_name": a.get("name"), "inventor_addr": None,
+                "profile": rec.profile, "source": src,
+            })
+        for p in rec.priorities:
+            add("priorities", {
+                **common, "priority_kind": "paris",
+                "priority_country": p.get("country"),
+                "priority_number": p.get("number"),
+                "priority_date": _date(p.get("date")),
+                "profile": rec.profile, "source": src,
+            })
+
+    for code, kind, primary in rec.ipc:
+        add("classifications", {
+            **common, "scheme": "ipc", "code": code, "kind": kind,
+            "is_primary": primary, "version": None,
+            "profile": rec.profile, "source": src,
+        })
+
+    return out
+
+
+def _int(v) -> int | None:
+    try:
+        return int(str(v).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _date(v):
+    from .parsers.seiri_iso import parse_yyyymmdd
+    return parse_yyyymmdd(v) if isinstance(v, str) else v
+
+
+# ---------------------------------------------------------------------------
+# 第1段: 取込（追記専用）
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Buffer:
+    """テーブルごとの行をためて、たまったら断片Parquetへ吐く。
+
+    **読み返しは一切しない。** ここで読み返す設計にすると166万回問題が再発する。
+    """
+
+    settings: Settings
+    image: str
+    rows: dict[str, list[dict]] = field(default_factory=dict)
+    written: dict[str, int] = field(default_factory=dict)
+    _seq: int = 0
+
+    def add(self, batch: dict[str, list[dict]]) -> None:
+        for table, rows in batch.items():
+            buf = self.rows.setdefault(table, [])
+            buf.extend(rows)
+            if len(buf) >= FLUSH_ROWS:
+                self._flush_table(table)
+
+    def _flush_table(self, table: str) -> None:
+        rows = self.rows.get(table)
+        if not rows:
+            return
+        self._seq += 1
+        tbl = sch.get(table)
+        want = {c.name: c.dtype for c in tbl.columns}
+        df = pl.DataFrame(rows, infer_schema_length=None)
+        # 定義に無い内部列は残す（統合で使う）。定義列は型を固定する
+        for name, dtype in want.items():
+            if name not in df.columns:
+                df = df.with_columns(pl.lit(None, dtype=dtype).alias(name))
+            else:
+                df = df.with_columns(pl.col(name).cast(dtype, strict=False))
+        df = df.select([*want, COL_IMAGE])
+
+        # 年ごとに分けて置く（統合が年単位で回るので、ここで分けておくと読む量が減る）
+        for (year,), part in df.group_by(["application_year"]):
+            y = "unknown" if year is None else str(year)
+            d = staging_dir(self.settings) / table / f"year={y}"
+            d.mkdir(parents=True, exist_ok=True)
+            part.write_parquet(d / f"{self.image}__{self._seq:04d}.parquet",
+                               compression="zstd")
+        self.written[table] = self.written.get(table, 0) + len(rows)
+        self.rows[table] = []
+
+    def flush_all(self) -> dict[str, int]:
+        for table in list(self.rows):
+            self._flush_table(table)
+        return dict(self.written)
+
+
+def ingest_image(
+    settings: Settings, parser: SeiriIsoParser, iso_path: Path, masters: Iterable[str]
+) -> dict[str, int]:
+    """1イメージを読んで断片へ流す。戻り値はテーブル別の行数。"""
+    image = iso_path.stem
+    idate = image_date_of(iso_path)
+    buf = Buffer(settings=settings, image=image)
+    for master in masters:
+        try:
+            parser.profiles_for(master)
+        except KeyError:
+            continue  # そのマスタの設定が無い（＝まだ対応していない）
+        for rec in parser.iter_records(iso_path, master):
+            rows = seiri_to_rows(rec, idate, image)
+            if rows:
+                buf.add(rows)
+    return buf.flush_all()
+
+
+# ---------------------------------------------------------------------------
+# 第2段: 統合（年ごとに1回だけ）
+# ---------------------------------------------------------------------------
+
+def staged_years(settings: Settings, table: str) -> list[str]:
+    d = staging_dir(settings) / table
+    if not d.exists():
+        return []
+    return sorted(p.name.split("=", 1)[1] for p in d.iterdir() if p.is_dir())
+
+
+def merge_table_year(settings: Settings, table: str, year: str) -> int:
+    """断片をまとめ、主キーで重複解決して本体パーティションを書く。
+
+    **同じ出願が複数の週次イメージに現れる**（更新のたびに再収録される）。
+    イメージの発行日（`ingested_at`）で並べて最後を採る＝新しい内容が勝つ。
+
+    ★**既存の本体パーティションも入力に含める。**
+      含めないと、2回目以降の実行（失敗イメージの再挑戦や、後から
+      イメージを足したとき）に、新しい断片の内容だけで本体を上書きしてしまい、
+      前回取り込んだぶんが**丸ごと消える**。追記運用では致命的。
+    """
+    tbl = sch.get(table)
+    cols = [c.name for c in tbl.columns]
+    src = staging_dir(settings) / table / f"year={year}"
+    frames: list[pl.LazyFrame] = []
+
+    if any(src.glob("*.parquet")):
+        frames.append(pl.scan_parquet(src / "*.parquet").select(cols))
+
+    out_dir = sch.table_dir(settings.ssd_work, table) / f"application_year={year}"
+    existing = out_dir / "data.parquet"
+    if existing.exists():
+        frames.append(pl.scan_parquet(existing).select(cols))
+
+    if not frames:
+        return 0
+
+    keys = [k for k in tbl.primary_key if k in set(cols)]
+    merged = (
+        pl.concat(frames, how="vertical_relaxed")
+        .sort("ingested_at", nulls_last=False)
+        .unique(subset=keys, keep="last")
+        .collect()
+    )
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tmp = out_dir / "data.parquet.tmp"
+    merged.write_parquet(tmp, compression="zstd")
+    tmp.replace(existing)  # 途中で落ちても壊れた本体を残さない
+    return merged.height
+
+
+# ---------------------------------------------------------------------------
+# 台帳
+# ---------------------------------------------------------------------------
+
+def load_manifest(settings: Settings) -> dict:
+    p = manifest_path(settings)
+    if not p.exists():
+        return {"images": {}, "merged": {}}
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {"images": {}, "merged": {}}
+
+
+def save_manifest(settings: Settings, manifest: dict) -> None:
+    p = manifest_path(settings)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(p)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+# ---------------------------------------------------------------------------
+# 通し実行
+# ---------------------------------------------------------------------------
+
+def build(
+    settings: Settings,
+    root: str | Path,
+    masters: Iterable[str] = ("appm",),
+    limit: int = 0,
+    merge: bool = True,
+    keep_staging: bool = False,
+) -> dict:
+    """取込→統合を通しで実行する。
+
+    `limit` を与えると先頭N本だけ（小規模検証用）。
+    途中で落ちても、台帳に載っているイメージは次回スキップする。
+    """
+    masters = list(masters)
+    parser = SeiriIsoParser(load_field_map())
+    manifest = load_manifest(settings)
+    manifest.setdefault("images", {})
+    manifest.setdefault("merged", {})
+
+    images = list(iter_images(root))
+    if limit:
+        images = images[:limit]
+    # 取込済み（ok）は飛ばす。failed は再挑戦する（一時的なI/O不調で落ちた分を拾う）
+    done_ok = {k for k, v in manifest["images"].items() if v.get("status") == "ok"}
+    todo = [p for p in images if p.stem not in done_ok]
+
+    print(f"[build] イメージ {len(images)} 本 / 取込済み {len(images) - len(todo)} / "
+          f"残り {len(todo)}  masters={','.join(masters)}", flush=True)
+
+    t0 = time.time()
+    total_rows = 0
+    failed = 0
+    for i, iso in enumerate(todo, 1):
+        t_img = time.time()
+        try:
+            written = ingest_image(settings, parser, iso, masters)
+            n = sum(written.values())
+            total_rows += n
+            manifest["images"][iso.stem] = {
+                "status": "ok", "rows": n, "tables": written,
+                "image_date": image_date_of(iso), "at": _now(),
+                "seconds": round(time.time() - t_img, 1),
+            }
+        except Exception as e:  # noqa: BLE001 - 1本の破損で夜間バッチを止めない
+            failed += 1
+            manifest["images"][iso.stem] = {
+                "status": "failed", "error": repr(e), "at": _now(),
+            }
+            print(f"[build] ✕ {iso.name}: {e}", flush=True)
+        save_manifest(settings, manifest)   # 1本ごとに確定（電源断に備える）
+
+        done = i
+        el = time.time() - t0
+        eta = el / done * (len(todo) - done)
+        print(f"  {done}/{len(todo)}  {iso.name[:34]:<34} "
+              f"累計 {total_rows:,}行  {el / 60:,.1f}分経過  残り約 {eta / 60:,.0f}分",
+              flush=True)
+
+    result = {"images": len(todo), "failed": failed, "rows": total_rows, "merged": {}}
+    if not merge:
+        return result
+
+    print("[build] 統合（年ごとに1回）", flush=True)
+    for table in sorted({t for t in _staged_tables(settings)}):
+        for year in staged_years(settings, table):
+            n = merge_table_year(settings, table, year)
+            result["merged"][f"{table}/{year}"] = n
+            manifest["merged"][f"{table}/{year}"] = {"rows": n, "at": _now()}
+        print(f"  {table}: {sum(v for k, v in result['merged'].items() if k.startswith(table + '/')):,}行",
+              flush=True)
+    save_manifest(settings, manifest)
+
+    if not keep_staging:
+        shutil.rmtree(staging_dir(settings), ignore_errors=True)
+    return result
+
+
+def _staged_tables(settings: Settings) -> Iterator[str]:
+    d = staging_dir(settings)
+    if d.exists():
+        for p in d.iterdir():
+            if p.is_dir():
+                yield p.name

@@ -1,0 +1,37 @@
+# 実データ用の設定。**既定ではない。**
+#
+#   set PATENTPIPE_SETTINGS=config\settings.real.yaml
+#   python -m patentpipe.cli ...
+#
+# 既定の settings.yaml は合成サンプル用のまま残してある。
+# 既定を実データに向けてしまうと、`cli all` の通し確認やテストが
+# 1,691GB のHDDを触りにいく事故が起きるため、明示的に切り替える方式にした。
+#
+# ドライブの役割（docs/MASTER_PLAN.md §2）:
+#   D: 受領HDD 5,589GB … 原本。**読むだけ。書き込まない**
+#   E: 作業用SSD 954GB … マスターデータ本体
+#   C: 内蔵NVMe        … OS・リポジトリ・グラフ出力
+
+paths:
+  # 整理標準化データのISOイメージ 1,135本（1,691.7GB）が置かれている場所。
+  # ここより上を指すと外国データ等まで走査してしまうので、この深さで止める。
+  hdd_raw: "D:/【整理標準化データ】/【特許整理標準化XML・SGMLデータ】/整理標準化データ特2002-2019"
+  # マスターデータ。master/ index/ fulltext/ staging/ logs/ がこの下に作られる。
+  ssd_work: "E:/patent-master"
+  # 分析CSV・グラフはリポジトリ側に出す（SSDは data 置き場に徹する）。
+  output: "output"
+
+# 全期間。整理標準化は2001-04〜2019-09、標準データは〜2026-02。
+# ★ここに数値を入れると範囲外の年が捨てられて二度と戻らない。
+period:
+  start_year:
+  end_year:
+
+doc_types: ["patent"]
+
+processing:
+  # メモリ8GB機なので必ず streaming。
+  streaming: true
+
+output_format:
+  encoding: "utf-8-sig"
