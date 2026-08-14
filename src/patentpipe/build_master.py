@@ -70,8 +70,35 @@ def manifest_path(settings: Settings) -> Path:
 # レコード → 正規化テーブルの行
 # ---------------------------------------------------------------------------
 
-def _year(value) -> int | None:
-    return value.year if value is not None else None
+# 出願番号は YYYY + 6桁（実測: 1973032882 / 1980127438 / 1989101362）。
+# 日付が無いマスタ（cdocm には出願日そのものが無い）でも、ここから年を取れる。
+APP_NUMBER_YEAR = re.compile(r"^(\d{4})\d{6}$")
+
+# 出願年として妥当な範囲。範囲外は壊れた値とみなして unknown に落とす
+YEAR_MIN, YEAR_MAX = 1885, 2100
+
+
+def _year_from_app_number(app: str | None) -> int | None:
+    if not app:
+        return None
+    m = APP_NUMBER_YEAR.match(app.strip())
+    if not m:
+        return None
+    y = int(m.group(1))
+    return y if YEAR_MIN <= y <= YEAR_MAX else None
+
+
+def _year(value, app: str | None = None) -> int | None:
+    """出願年。日付が無ければ出願番号から補う。
+
+    ★これが無いと **cdocm（引用）は出願日を持たない**ので全行が `year=unknown` に落ち、
+      19年分の引用が1パーティションに集まって統合が破裂する。
+    """
+    if value is not None:
+        y = getattr(value, "year", None)
+        if y is not None and YEAR_MIN <= y <= YEAR_MAX:
+            return y
+    return _year_from_app_number(app)
 
 
 def seiri_to_rows(rec: SeiriRecord, image_date: str, image: str) -> dict[str, list[dict]]:
@@ -84,8 +111,12 @@ def seiri_to_rows(rec: SeiriRecord, image_date: str, image: str) -> dict[str, li
     if not app:
         return {}
 
-    law = rec.fields.get("law") or sch.LAW_PATENT
-    year = _year(rec.fields.get("application_date"))
+    # ★law を既定値で埋めない。JPの出願番号は四法をまたいで衝突しうるので、
+    #   実用新案を「1（特許）」として入れると主キーが当たって**本物の特許を上書きする**
+    law = (rec.fields.get("law") or "").strip()
+    if not law:
+        return {}
+    year = _year(rec.fields.get("application_date"), app)
     # ★勝ち負けの鍵は `ingested_at`（schema が最初から持っている列）。
     #   内部列で持つと本体に残せず、2回目以降の統合で「どちらが新しいか」を
     #   判断できなくなる。イメージの発行日をそのまま入れる
@@ -281,16 +312,37 @@ def ingest_image(
     """1イメージを読んで断片へ流す。戻り値はテーブル別の行数。"""
     image = iso_path.stem
     idate = image_date_of(iso_path)
+
+    # ★このイメージの古い断片を先に消す。
+    #   前回失敗したイメージは、途中まで書いた断片を staging に残したまま
+    #   manifest に failed と記録される。そのまま統合すると
+    #   **中途半端な取込結果が本体に入る**。再挑戦時は必ず作り直す
+    stale = list(staging_dir(settings).rglob(f"{image}__*.parquet"))
+    for f in stale:
+        f.unlink(missing_ok=True)
+
     buf = Buffer(settings=settings, image=image)
     for master in masters:
         try:
             parser.profiles_for(master)
         except KeyError:
             continue  # そのマスタの設定が無い（＝まだ対応していない）
+        seen = produced = 0
         for rec in parser.iter_records(iso_path, master):
+            seen += 1
             rows = seiri_to_rows(rec, idate, image)
             if rows:
+                produced += 1
                 buf.add(rows)
+        # ★レコードは読めたのに1行も作れなかった＝そのマスタの振り分けが未実装か、
+        #   出願番号・法コードの取り出しに失敗している。黙って status=ok にすると
+        #   数百GBを読んで何も残らないまま「成功」になる
+        if seen and not produced:
+            raise ValueError(
+                f"{iso_path.name}/{master}: {seen:,}レコード読めたが1行も作れなかった。"
+                "seiri_to_rows にそのマスタの振り分けが無いか、"
+                "出願番号/法コードの取り出しに失敗している"
+            )
     return buf.flush_all()
 
 
@@ -340,30 +392,64 @@ def merge_table_year(settings: Settings, table: str, year: str) -> int:
     src = staging_dir(settings) / table / f"year={year}"
     frames: list[pl.LazyFrame] = []
 
+    read_cols = [*cols, COL_IMAGE]
     if any(src.glob("*.parquet")):
-        frames.append(pl.scan_parquet(src / "*.parquet").select(cols))
+        frames.append(pl.scan_parquet(src / "*.parquet").select(read_cols))
 
     out_dir = sch.table_dir(settings.ssd_work, table) / f"application_year={year}"
     existing = out_dir / "data.parquet"
     if existing.exists():
-        frames.append(pl.scan_parquet(existing).select(cols))
+        # 既に本体になっている行は「最も古い世代」として扱う。
+        # 本体に _image は残していないので、同点時に断片側が勝つよう空文字を置く
+        frames.append(pl.scan_parquet(existing).select(cols)
+                      .with_columns(pl.lit("").alias(COL_IMAGE)))
 
     if not frames:
         return 0
 
     keys = [k for k in tbl.primary_key if k in set(cols)]
-    merged = (
-        pl.concat(frames, how="vertical_relaxed")
-        .sort("ingested_at", nulls_last=False)
-        .unique(subset=keys, keep="last")
-        .collect()
-    )
+    lf = pl.concat(frames, how="vertical_relaxed")
+
+    # ★勝ち負けは (ingested_at, _image) で決める。
+    #   実測: 563日ある発行日のうち **511日は同日に複数イメージがある**（最大30枚組）。
+    #   ingested_at だけでは同点だらけで、どれが残るかが実行ごとに変わる。
+    #   `sort().unique(keep="last")` は非ストリーミングかつ順序保証も弱いので、
+    #   **キーごとの max-by** に書き換える（ストリーミングで走り、結果が決定的）。
+    order = [pl.col("ingested_at"), pl.col(COL_IMAGE)]
+
+    if tbl.replace_by_application:
+        # ★整理標準化の各レコードは「その出願の完全なスナップショット」。
+        #   主キーごとに新しい方を残すだけだと、**新しいイメージで消えた行が残り続ける**
+        #   （共同出願人が3→2に訂正されても3人目が永久に残る）。
+        #   出願単位で勝者を決め、その世代の行だけを採る
+        app_keys = [k for k in ("law_cd", "application_number") if k in set(cols)]
+        winner = lf.group_by(app_keys).agg(
+            pl.max_horizontal(pl.col("ingested_at")).max().alias("_win_at"),
+            pl.col(COL_IMAGE).sort_by(order).last().alias("_win_image"),
+        )
+        lf = (
+            lf.join(winner, on=app_keys, how="inner")
+            .filter((pl.col("ingested_at") == pl.col("_win_at"))
+                    & (pl.col(COL_IMAGE) == pl.col("_win_image")))
+            .drop("_win_at", "_win_image")
+        )
+
+    merged_lf = lf.group_by(keys).agg(
+        [pl.col(c).sort_by(order).last() for c in cols if c not in keys]
+    ).select(cols)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     tmp = out_dir / "data.parquet.tmp"
-    merged.write_parquet(tmp, compression="zstd")
+    # sink_parquet でストリーミング書き出し。collect() だと重複解決**前**の
+    # 年パーティション全体（数千万行規模）をメモリに載せることになり、
+    # 15.4GB機では十数時間かけた取込のあとに落ちる
+    try:
+        merged_lf.sink_parquet(tmp, compression="zstd")
+    except Exception:
+        # ストリーミングで書けない構成のときだけ従来経路に落ちる
+        merged_lf.collect().write_parquet(tmp, compression="zstd")
     tmp.replace(existing)  # 途中で落ちても壊れた本体を残さない
-    return merged.height
+    return pl.scan_parquet(existing).select(pl.len()).collect().item()
 
 
 # ---------------------------------------------------------------------------

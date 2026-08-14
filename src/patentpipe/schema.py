@@ -76,6 +76,13 @@ class Table:
     partition_by: tuple[str, ...] = ("application_year",)
     # 法を跨ぐテーブルか（True なら law_cd を持ち、四法追加時にそのまま使える）
     law_scoped: bool = True
+    # 1出願に複数行ぶら下がるテーブルか。
+    # ★True のとき統合は「主キーごとに新しい方を残す」だけでは足りない。
+    #   整理標準化の各レコードは**その出願の完全なスナップショット**なので、
+    #   新しいイメージで消えた行（例: 共同出願人が3→2に訂正された）が
+    #   古いイメージ由来のまま残り続け、共同出願者数が永久に狂う。
+    #   出願単位で「勝ったイメージの行セット」に**丸ごと置き換える**必要がある
+    replace_by_application: bool = False
     extras: dict = field(default_factory=dict)
 
     def polars_schema(self) -> dict[str, pl.DataType]:
@@ -192,6 +199,7 @@ APPLICANTS = Table(
         Coverage(S_SEIRI_APPM, *SEIRI),
         Coverage(S_STD_01, None, STD_END, "upd_pmab_gr_appl_case_biblog の abaa_appl_atty_id"),
     ),
+    replace_by_application=True,
 )
 
 APPLICANT_MASTER = Table(
@@ -238,6 +246,7 @@ AGENTS = Table(
         Coverage(S_SEIRI_APPM, *SEIRI),
         Coverage(S_STD_05, None, STD_END, "upd_atty_art_p"),
     ),
+    replace_by_application=True,
 )
 
 CLASSIFICATIONS = Table(
@@ -263,6 +272,7 @@ CLASSIFICATIONS = Table(
         Coverage(S_SEIRI_IPCM, "2006-01", "2019-09", "IPC第8版への再分類。★BIN7本はISOルート直下"),
         Coverage(S_STD_07, None, STD_END, "upd_search_mstr_f_term ほか"),
     ),
+    replace_by_application=True,
 )
 
 PROGRESS_EVENTS = Table(
@@ -297,11 +307,15 @@ RIGHT_PERSONS = Table(
         Column("share", pl.Utf8, "持分"),
         _SRC, _INGESTED,
     ),
-    primary_key=("law_cd", "registration_number", "seq"),
+    # ★出願番号を主キーに含める。含めないと登録番号が null の行どうしが
+    #   （polars の unique は null==null）**別々の出願をまたいで潰し合う**。
+    #   登録前の案件や、登録番号の取得に失敗した行で実際に起きる
+    primary_key=("law_cd", "application_number", "registration_number", "seq"),
     coverage=(
         Coverage(S_SEIRI_REGISTRM, *SEIRI),
         Coverage(S_STD_05, None, STD_END, "upd_right_person_art_p"),
     ),
+    replace_by_application=True,
 )
 
 TRANSFERS = Table(
@@ -347,6 +361,7 @@ CITATIONS = Table(
         Coverage(S_SEIRI_CDOCM, *SEIRI),
         Coverage(S_STD_08, None, STD_END, "upd_intnl_citation_doc_mstr_data"),
     ),
+    replace_by_application=True,
 )
 
 APPEALS = Table(
@@ -391,6 +406,7 @@ INVENTORS = Table(
         Coverage(S_SEIRI_APPM, *SEIRI),
         Coverage(S_STD_01, None, STD_END, "abii_inventor_name"),
     ),
+    replace_by_application=True,
 )
 
 PRIORITIES = Table(
@@ -410,6 +426,7 @@ PRIORITIES = Table(
         Coverage(S_SEIRI_APPM, *SEIRI),
         Coverage(S_STD_01, None, STD_END, "abpp_pri_*"),
     ),
+    replace_by_application=True,
 )
 
 FULLTEXT = Table(

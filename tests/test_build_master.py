@@ -117,23 +117,97 @@ def test_merge_does_not_leak_internal_columns(settings: Settings):
     assert list(df.columns) == [c.name for c in sch.get("applications").columns]
 
 
-def test_merge_dedupes_multi_row_tables_by_full_key(settings: Settings):
-    """出願人のような1出願×N行のテーブルは、seq まで含めて一意にする。"""
-    base = {"application_number": "1", "application_year": 1973, "law_cd": "1",
-            bm.COL_IMAGE: "img"}
-    _stage(settings, "applicants", "1973", "a", [
-        {**base, "seq": 1, "applicant_name": "A社", "ingested_at": "2002-03-27"},
-        {**base, "seq": 2, "applicant_name": "B社", "ingested_at": "2002-03-27"},
+def test_newer_snapshot_replaces_the_whole_applicant_set(settings: Settings):
+    """★新しいイメージで消えた行が残らないこと。
+
+    整理標準化の各レコードは「その出願の**完全なスナップショット**」。
+    主キーごとに新しい方を残すだけだと、共同出願人が3→2に訂正されても
+    3人目が古いイメージ由来のまま**永久に残り**、共同出願者数が狂う。
+
+    このテストは以前 `assert n == 2`（＝和集合）を期待していたが、
+    それは誤った挙動を固定していた。出願単位で置き換えるのが正しい。
+    """
+    base = {"application_number": "1", "application_year": 1973, "law_cd": "1"}
+    _stage(settings, "applicants", "1973", "old", [
+        {**base, "seq": 1, "applicant_name": "A社", "ingested_at": "2002-03-27",
+         bm.COL_IMAGE: "P2001-25"},
+        {**base, "seq": 2, "applicant_name": "B社", "ingested_at": "2002-03-27",
+         bm.COL_IMAGE: "P2001-25"},
     ])
-    _stage(settings, "applicants", "1973", "b", [
-        {**base, "seq": 1, "applicant_name": "A社（改称後）", "ingested_at": "2004-03-17"},
+    _stage(settings, "applicants", "1973", "new", [
+        {**base, "seq": 1, "applicant_name": "A社（単独に訂正）", "ingested_at": "2004-03-17",
+         bm.COL_IMAGE: "P2003-25"},
     ])
     n = bm.merge_table_year(settings, "applicants", "1973")
-    assert n == 2, "seq違いが潰れている／重複が残っている"
+
+    assert n == 1, f"消えたはずのB社が残っている（{n}行）"
     df = pl.read_parquet(
-        sch.table_dir(settings.ssd_work, "applicants") / "application_year=1973" / "data.parquet"
-    ).sort("seq")
-    assert df["applicant_name"].to_list() == ["A社（改称後）", "B社"]
+        sch.table_dir(settings.ssd_work, "applicants") / "application_year=1973" / "data.parquet")
+    assert df["applicant_name"].to_list() == ["A社（単独に訂正）"]
+
+
+def test_multi_row_tables_keep_all_rows_of_the_winning_snapshot(settings: Settings):
+    """置き換えは「出願単位」。勝ったイメージの行は全部残す。"""
+    base = {"application_number": "1", "application_year": 1973, "law_cd": "1"}
+    _stage(settings, "applicants", "1973", "old", [
+        {**base, "seq": 1, "applicant_name": "A社", "ingested_at": "2002-03-27",
+         bm.COL_IMAGE: "P2001-25"},
+    ])
+    _stage(settings, "applicants", "1973", "new", [
+        {**base, "seq": 1, "applicant_name": "A社", "ingested_at": "2004-03-17",
+         bm.COL_IMAGE: "P2003-25"},
+        {**base, "seq": 2, "applicant_name": "C社（共同に変更）", "ingested_at": "2004-03-17",
+         bm.COL_IMAGE: "P2003-25"},
+    ])
+    assert bm.merge_table_year(settings, "applicants", "1973") == 2
+
+
+def test_other_applications_are_untouched_by_replacement(settings: Settings):
+    """置き換えは出願ごと。別の出願の行を巻き込まないこと。"""
+    common = {"application_year": 1973, "law_cd": "1"}
+    _stage(settings, "applicants", "1973", "a", [
+        {**common, "application_number": "1", "seq": 1, "applicant_name": "A社",
+         "ingested_at": "2002-03-27", bm.COL_IMAGE: "P2001-25"},
+        {**common, "application_number": "2", "seq": 1, "applicant_name": "X社",
+         "ingested_at": "2002-03-27", bm.COL_IMAGE: "P2001-25"},
+        {**common, "application_number": "2", "seq": 2, "applicant_name": "Y社",
+         "ingested_at": "2002-03-27", bm.COL_IMAGE: "P2001-25"},
+    ])
+    _stage(settings, "applicants", "1973", "b", [
+        {**common, "application_number": "1", "seq": 1, "applicant_name": "A社（更新）",
+         "ingested_at": "2004-03-17", bm.COL_IMAGE: "P2003-25"},
+    ])
+    n = bm.merge_table_year(settings, "applicants", "1973")
+    assert n == 3, "更新していない出願2の行まで消えている"
+    df = pl.read_parquet(
+        sch.table_dir(settings.ssd_work, "applicants") / "application_year=1973" / "data.parquet")
+    assert sorted(df["applicant_name"].to_list()) == ["A社（更新）", "X社", "Y社"]
+
+
+def test_year_falls_back_to_the_application_number(settings: Settings):
+    """★出願日を持たないマスタ（cdocm）でも年が決まること。
+
+    決まらないと引用が全部 `year=unknown` の1パーティションに集まり、
+    19年分が1回の統合に載って破裂する。
+    """
+    assert bm._year(None, "1980127438") == 1980
+    assert bm._year(None, "1973032882") == 1973
+    assert bm._year(date(1990, 1, 1), "1980127438") == 1990   # 日付があればそちら優先
+    assert bm._year(None, "abc") is None
+    assert bm._year(None, None) is None
+    # 壊れた年（西暦519年など）は採らない
+    assert bm._year(None, "0519032882") is None
+
+
+def test_records_without_law_code_are_dropped():
+    """★法コードを既定値で埋めない。
+
+    JPの出願番号は四法をまたいで衝突しうる。実用新案を「1（特許）」として
+    入れると主キーが当たって本物の特許を上書きする。
+    """
+    assert bm.seiri_to_rows(_rec(law=""), "20020327", "img") == {}
+    assert bm.seiri_to_rows(_rec(law=None), "20020327", "img") == {}
+    assert bm.seiri_to_rows(_rec(law="2"), "20020327", "img")["applications"][0]["law_cd"] == "2"
 
 
 def test_merge_returns_zero_when_nothing_staged(settings: Settings):
