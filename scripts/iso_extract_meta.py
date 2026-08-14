@@ -65,9 +65,14 @@ def extract_one(iso_path: Path, dest: Path) -> list[dict]:
             if mem.ext == "ctg":
                 # イメージ固有。イメージ名のフォルダに構造ごと並べる
                 rel = Path("ctg") / iso_path.parent.name / iso_path.stem / mem.path.lstrip("/")
+            elif mem.ext in ("dtd", "dcl"):
+                # スキーマ資料。イメージ間でほぼ同一なので内容が同じなら1つだけ置く
+                rel = Path("_shared") / f"{digest[:16]}.{mem.ext}"
             else:
-                # DTD/宣言/ルート直下。内容が同じなら1つだけ置く
-                rel = Path("_shared") / f"{digest[:16]}.{mem.ext or 'bin'}"
+                # ルート直下のデータ本体。2005-2006の遡及一括BIN 7本が、IPC第8版への
+                # 再分類データ7.24GBを /patent/<master>/ の**外**（ISOルート）に置いている。
+                # メタと混ぜると「DTD置き場に7GBのデータ」になって後で分からなくなる
+                rel = Path("root_data") / iso_path.stem / mem.path.lstrip("/")
 
             out = dest / rel
             if not out.exists():
