@@ -8,7 +8,11 @@ from __future__ import annotations
 import polars as pl
 
 from ..config import Field, Settings, get_field
-from ..tag import load_tagged, tagged_path
+# ★`tag` を直接 import しないこと。
+#   tag.py は事前タグ付け方式ごと廃止予定で、ここが読み込み時に依存していると
+#   廃止した瞬間に17指標が全部 import エラーで起動不能になる。
+#   参照先は派生ビュー層(`views.py`)の1点に閉じてある。
+from ..views import company_frame, company_frame_path
 from .registry import AnalysisContext, all_metrics, get_metric, register
 
 # 指標モジュールを import して登録を発火させる
@@ -24,14 +28,16 @@ from . import rights_lifecycle  # noqa: F401,E402
 from . import watchlist  # noqa: F401,E402
 
 
-def build_company_frame(settings: Settings) -> pl.DataFrame:
-    """タグ付きParquット(tag ステージ成果物)を読み込み、企業帰属フレームを返す。
+def build_company_frame(settings: Settings, company_ids: list[str] | None = None) -> pl.DataFrame:
+    """企業帰属フレームを返す。
 
     1行=(特許 × 該当company_id)。共同出願は各社フルカウントで複数行に展開済み。
-    会社を追加した場合も、この関数は tag+analyze の軽い再実行だけで最新化される
-    （重いHDDスキャン=extract は再実行不要）。
+
+    出所は派生ビュー層が決める:
+    マスター(`master/`)があればそこから会社で絞って組み立て、
+    無ければ従来の `tagged.parquet` を読む。指標側はどちらでも同じ形を受け取る。
     """
-    return load_tagged(settings)
+    return company_frame(settings, company_ids)
 
 
 def _field_membership_expr(field: Field, mode: str) -> pl.Expr:
@@ -113,13 +119,13 @@ def run_metrics(
             )
         frame = apply_field_filter(frame, field_obj, settings.field_match)
 
-    tp = tagged_path(settings)
+    tp = company_frame_path(settings)
     ctx = AnalysisContext(
         company_frame=frame,
         settings=settings,
-        # 分野フィルタ時は tagged Parquet 全体を使う DuckDB 経路を無効化し、
+        # 分野フィルタ時は Parquet 全体を使う DuckDB 経路を無効化し、
         # 絞り込み済みフレーム(Polars)で集計させる（フィルタのバイパス防止）。
-        tagged_parquet=(tp if (tp.exists() and not active) else None),
+        tagged_parquet=(tp if (tp is not None and not active) else None),
         field_id=(field_id if active else "all"),
         field_name=(field_obj.name if field_obj else "全分野"),
     )

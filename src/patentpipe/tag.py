@@ -28,27 +28,12 @@ import polars as pl
 from .config import Settings, load_companies
 from .normalize import CompanyMatcher
 from .runtime import Progress, check_memory
+from .views import COMPANY_FRAME_SCHEMA
 
-_TAGGED_SCHEMA = {
-    "company_id": pl.Utf8,
-    "company_name": pl.Utf8,
-    "application_number": pl.Utf8,
-    "application_date": pl.Utf8,
-    "application_year": pl.Int64,
-    "publication_number": pl.Utf8,
-    "publication_date": pl.Utf8,
-    "publication_year": pl.Int64,
-    "registration_date": pl.Utf8,   # 出願→権利化リードタイム(grant_lead_time)が使う
-    "ipc_codes": pl.List(pl.Utf8),
-    "fi_codes": pl.List(pl.Utf8),
-    "fterm_codes": pl.List(pl.Utf8),   # 課題×解決手段マップ(problem_solution)が使う
-    "ipc_primary": pl.Utf8,
-    "fi_primary": pl.Utf8,
-    "inventor_names": pl.List(pl.Utf8),
-    "inventor_count": pl.Int64,
-    "applicant_count": pl.Int64,
-    "is_joint": pl.Boolean,
-}
+# 列構成の定義は派生ビュー層(`views.py`)に移した。
+# tag.py は事前タグ付け方式ごと廃止する予定なので、契約を残す側へ置く
+# （`docs/MASTER_PLAN.md` §5: 派生ビューと寸分違わぬ列構成であること）。
+_TAGGED_SCHEMA = COMPANY_FRAME_SCHEMA
 
 
 def tagged_dir(settings: Settings) -> Path:

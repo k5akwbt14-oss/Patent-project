@@ -203,11 +203,18 @@ D:全体のファイル一覧と、全1,135イメージの収録マスタを確�
       `Table.coverage_gap()` で「ゼロと描いてはいけない年」を出せる
 - [x] 四法の拡張余地: 法を跨ぐテーブルに `law_cd` を最初から持たせた（テストで強制）
 
-**残り:**
-- [ ] 派生ビュー（横持ち）の生成規則を決める。既存17指標は `tag.py` の `_TAGGED_SCHEMA` と
-      寸分違わぬ列構成を要求するので、マスターからそこへ落とす変換を書く
-- [ ] `analyze/__init__.py` の `from ..tag import load_tagged` 依存を切る
-      （切らないと `tag.py` 廃止時に17指標が全部importエラーになる）
+- [x] **派生ビュー層**（`src/patentpipe/views.py`）。マスター → 横持ちフレームの変換。
+      列構成の契約 `COMPANY_FRAME_SCHEMA` はここが唯一の正で、`tag.py` もこれを import する
+- [x] **`analyze` → `tag` の読み込み時依存を切った。**
+      参照先は `views.py` の1点。`test_analyze_does_not_import_tag_at_module_load` が
+      別プロセスで `sys.modules` を見て再発を防ぐ
+- [x] 会社で絞ってから読む遅延スキャン（出願人名の異なり値だけ名寄せ→joinで戻す）。
+      旧 `load_tagged()` の全件メモリ展開を置き換えた
+
+**残り（P2以降と一緒にやる）:**
+- [ ] `tag.py` 本体の廃止（依存は切れたので、マスター構築後にいつでも消せる）
+- [ ] `company_frame_path()` のマスター経路（派生ビューの実体化）。
+      いまは `None` を返してDuckDB経路を無効化し、Polars集計に倒している
 
 ### P2. 入力リーダー
 - **ISO直読みリーダー（実装済み: `src/patentpipe/iso_reader.py`）**。3段フォールバックで全1,135本が読める
