@@ -176,6 +176,10 @@ class SeiriRecord:
     priorities: list[dict[str, str]] = field(default_factory=list)
     # (コード, 収録箇所, 筆頭か)
     ipc: list[tuple[str, str, bool]] = field(default_factory=list)
+    # 経過情報（中間書類の受付・発送）。1レコードあたり約26件と最も量が多い
+    events: list[dict[str, str]] = field(default_factory=list)
+    # PCT指定国
+    designated_states: list[str] = field(default_factory=list)
     profile: str = ""
     master: str = ""
     source: str = ""     # ISO内のパス
@@ -418,6 +422,9 @@ class SeiriIsoParser:
             rec.agents = self._people(base, pcfg.get("agents"))
             rec.inventors = self._people(base, pcfg.get("inventors"))
             rec.priorities = self._priorities(base, pcfg.get("priorities"))
+            rec.events = self._events(base, pcfg.get("events"))
+            if "designated_states" in pcfg:
+                rec.designated_states = self._xp(base, pcfg["designated_states"])
             if "ipc" in pcfg:
                 rec.ipc = self._ipc(base, pcfg["ipc"])
 
@@ -435,6 +442,28 @@ class SeiriIsoParser:
                 f"（profile={profile}）。実際に並んでいるのは {found}。"
                 "field_map の record_tag を実物に合わせてください"
             )
+
+    def _events(self, base, specs: list[dict] | None) -> list[dict[str, str]]:
+        """経過情報を取る。受付・発送・国内処理で要素名が違うので設定は配列で持つ。
+
+        ★XML期は要素名に `m-` が付く（`m-intermediate-code` など）。
+          SGML期と同じ名前で書くと1件も取れないまま静かに終わる。
+        """
+        if not specs:
+            return []
+        out: list[dict[str, str]] = []
+        for spec in specs:
+            for el in self._elems(base, spec["container"]):
+                code = self._first(el, spec["code"])
+                date_s = self._first(el, spec["date"])
+                if not code and not date_s:
+                    continue
+                out.append({
+                    "direction": spec["direction"],
+                    "code": code or "",
+                    "date": date_s or "",
+                })
+        return out
 
     def _priorities(self, base, spec: dict | None) -> list[dict[str, str]]:
         if not spec:

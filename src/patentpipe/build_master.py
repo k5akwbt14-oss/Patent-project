@@ -116,8 +116,12 @@ def seiri_to_rows(rec: SeiriRecord, image_date: str, image: str) -> dict[str, li
             "claim_count_registered": _int(rec.fields.get("claim_count_registered")),
             "parent_application_number": None,
             "is_divisional": None,
-            "final_disposition": None,
-            "final_disposition_date": None,
+            "final_disposition": rec.fields.get("final_disposition"),
+            "final_disposition_date": _date(rec.fields.get("final_disposition_date")),
+            "kind_of_examination": rec.fields.get("kind_of_examination"),
+            "request_for_examination_number": rec.fields.get("request_for_examination_number"),
+            "examiner_code": rec.fields.get("examiner_code"),
+            "designated_states": rec.designated_states or None,
             "profile": rec.profile,
             "source": src,
         })
@@ -139,6 +143,23 @@ def seiri_to_rows(rec: SeiriRecord, image_date: str, image: str) -> dict[str, li
                 **common, "seq": i,
                 "inventor_name": a.get("name"), "inventor_addr": None,
                 "profile": rec.profile, "source": src,
+            })
+        # 経過情報。同じ (日付, コード, 方向) が重複しうるので、ここで一意にしておく
+        # （統合時の主キーと同じ組み合わせ。重複したまま流すと断片が無駄に膨らむ）
+        seen_events: set[tuple[str, str, str]] = set()
+        for ev in rec.events:
+            d = _date(ev.get("date"))
+            key = (str(d), ev.get("code", ""), ev.get("direction", ""))
+            if key in seen_events:
+                continue
+            seen_events.add(key)
+            add("progress_events", {
+                **common,
+                "event_date": d,
+                "event_code": ev.get("code"),
+                "direction": ev.get("direction"),
+                "document_number": None,
+                "source": src,
             })
         for p in rec.priorities:
             add("priorities", {

@@ -148,6 +148,12 @@ seiri_hyojunka:
             claim_count_registered: "number-of-claim-info/number-of-claim-in-registration/text()"
             law: "filing-info/law/text()"
             kind_of_application: "filing-info/kind-of-application/text()"
+            # ★最終処分。登録率の計算に必須なのに、最初のマッピングでは落としていた
+            final_disposition: "detail-of-application/kind-of-final-decision-code/text()"
+            final_disposition_date: "detail-of-application/final-decision-dispatch-date/text()"
+            kind_of_examination: "detail-of-application/kind-of-examination/text()"
+            examiner_code: "detail-of-application/examiner-code/text()"
+            request_for_examination_number: "request-for-examination-info/request-number-for-examination/text()"
           applicants:
             container: "applicant-or-attorney-info/applicant-info"
             name: "name/text()"
@@ -165,6 +171,24 @@ seiri_hyojunka:
           inventors:
             container: "inventor-or-creator-info/inventor-or-creator"
             name: "name/text()"
+          # ★経過情報。1レコードあたり約26件と最も量が多く、
+          #   拒絶理由通知の回数・審査請求からの応答速度・手数料などが取れる。
+          #   schema の progress_events テーブルはこれで埋まる
+          events:
+            - container: "intermediate-in-examination-info/acceptance-in-exam-type-action"
+              direction: "accept"
+              code: "intermediate-code/text()"
+              date: "receipt-date/text()"
+            - container: "intermediate-in-examination-info/dispatch-in-exam-type-action"
+              direction: "dispatch"
+              code: "intermediate-code/text()"
+              date: "dispatch-date/text()"
+            - container: "intermediate-in-examination-info/domestic-in-exam-type-action"
+              direction: "domestic"
+              code: "intermediate-code/text()"
+              date: "construct-date/text()"
+          # PCT指定国（1出願×N国）。DATA_WISHLIST が「本当に無い」と書いていたが実在する
+          designated_states: "designated-state-info/designated-state/text()"
           ipc:
             # ★収録箇所が2つあり、**同じコードが両方に載る**（実測例: A61K9/70 が公開時・公告時とも）。
             #   素直に連結すると件数が二重になるので、パーサ側で (コード, kind) で重複排除し、
@@ -210,6 +234,11 @@ seiri_hyojunka:
             claim_count_registered: "jp:number-of-claim-info/jp:number-of-claim-in-registration/text()"
             law: "jp:law/text()"
             kind_of_application: "application-reference/@appl-type"
+            final_disposition: "jp:detail-of-application/jp:kind-of-final-decision-code/text()"
+            final_disposition_date: "jp:detail-of-application/jp:final-decision-dispatch-date/text()"
+            kind_of_examination: "jp:detail-of-application/jp:kind-of-examination/text()"
+            examiner_code: "jp:detail-of-application/jp:m-staff-code/text()"
+            request_for_examination_number: "jp:request-for-examination-info/jp:request-number-for-examination/text()"
           applicants:
             # ★addressbook は lang="ja" と lang="en" の2組が来る（実測: ja 553 / en 253）。
             #   両方拾うと出願人が **1.46倍** に水増しされ、共同出願者数の指標が壊れる。
@@ -230,6 +259,22 @@ seiri_hyojunka:
           inventors:
             container: "inventors/inventor/addressbook"
             name: "name/text()"
+          # ★XML期は要素名に m- が付く（m-intermediate-code / m-receipt-date …）。
+          #   SGML期と同じ名前で書くと1件も取れない
+          events:
+            - container: "jp:intermediate-in-examination-info/jp:acceptance-in-exam-type-action"
+              direction: "accept"
+              code: "jp:m-intermediate-code/text()"
+              date: "jp:m-receipt-date/text()"
+            - container: "jp:intermediate-in-examination-info/jp:dispatch-in-exam-type-action"
+              direction: "dispatch"
+              code: "jp:m-intermediate-code/text()"
+              date: "jp:m-dispatch-date/text()"
+            - container: "jp:intermediate-in-examination-info/jp:domestic-in-exam-type-action"
+              direction: "domestic"
+              code: "jp:m-intermediate-code/text()"
+              date: "jp:m-construct-date/text()"
+          designated_states: "jp:designated-state-info/jp:designated-state/text()"
           ipc:
             # ★IPCは1つの文字列ではなく6要素に分解されて入っている。
             #   XPath の text() では組み立てられないので、**コード側で連結**する。
