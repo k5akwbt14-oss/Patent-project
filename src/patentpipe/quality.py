@@ -31,7 +31,7 @@ from pathlib import Path
 
 import polars as pl
 
-from .config import Settings, load_companies, load_fields
+from .config import Settings, load_companies, load_fields, period_label
 from .extract import canonical_dir, load_canonical_lazy, load_manifest
 from .normalize import CompanyMatcher, normalize_name
 
@@ -231,6 +231,17 @@ def _section_consistency(rep: Report, settings: Settings, lz: pl.LazyFrame,
     def ok(col: str) -> pl.Expr:
         return pl.col(col).is_not_null() & (pl.col(col).str.strip_chars() != "")
 
+    def _out_of_period_expr(s) -> pl.Expr:
+        """期間制限が無い（両端 None）なら、期間外は定義上ゼロ件。"""
+        if s.start_year is None and s.end_year is None:
+            return pl.lit(0, dtype=pl.UInt32)
+        cond = pl.lit(False)
+        if s.start_year is not None:
+            cond = cond | (pl.col("application_year") < s.start_year)
+        if s.end_year is not None:
+            cond = cond | (pl.col("application_year") > s.end_year)
+        return (pl.col("application_year").is_not_null() & cond).sum()
+
     agg = lz.select(
         (pl.col("application_number").len() - pl.col("application_number").n_unique()).alias("dup"),
         (ok("application_date") & ok("publication_date")
@@ -238,9 +249,7 @@ def _section_consistency(rep: Report, settings: Settings, lz: pl.LazyFrame,
         (ok("application_date") & ok("registration_date")
          & (pl.col("application_date") > pl.col("registration_date"))).sum().alias("app_after_reg"),
         (ok("application_date") & (pl.col("application_date") > pl.lit(today))).sum().alias("future"),
-        (pl.col("application_year").is_not_null()
-         & ((pl.col("application_year") < settings.start_year)
-            | (pl.col("application_year") > settings.end_year))).sum().alias("out_of_period"),
+        _out_of_period_expr(settings).alias("out_of_period"),
     ).collect().to_dicts()[0]
 
     dup = int(agg["dup"])
@@ -268,7 +277,7 @@ def _section_consistency(rep: Report, settings: Settings, lz: pl.LazyFrame,
 
     oop = int(agg["out_of_period"])
     rep.add("③ 整合性", Check(
-        "out_of_period", f"対象期間外（{settings.start_year}–{settings.end_year}）",
+        "out_of_period", f"対象期間外（{period_label(settings)}）",
         _rate_status(oop / rows if rows else 0, "out_of_period", th), f"{oop:,} 件",
         hint="期間フィルタが効いていない可能性があります。" if oop else "",
     ))

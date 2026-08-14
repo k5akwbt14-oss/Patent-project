@@ -1,8 +1,15 @@
 # データ・成果物（巨大 / 生成物なのでコミットしない）
-data/
+# ※ `data/` ではなく `data/*` にすること。ディレクトリ自体を除外すると
+#    git がその中へ降りず、下の `!` による再包含が一切効かなくなる。
+data/*
 output/
 *.parquet
 *.duckdb
+
+# ただし受領HDDの原本目録だけは例外的にコミットする。
+# HDDは変換後に保管するため、「何がどこに何年分入っていたか」を再生成する手段が
+# 将来なくなる。C:の1コピーしか無い状態は事故で消えるので、必ずGitに載せる。
+!data/inventory/
 
 # Python
 __pycache__/
@@ -19,5 +26,5 @@ Thumbs.db
 .idea/
 .vscode/
 
-# Claude Code �̍�Ɨp�f�B���N�g���i�T�u�G�[�W�F���g��worktree���j
+# Claude Code �̍�Ɨp�f�B���N�g���i�T�u�G�[�W�F���g��worktree���j
 .claude/

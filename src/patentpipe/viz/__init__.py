@@ -20,6 +20,7 @@ from matplotlib import font_manager  # noqa: E402
 import polars as pl  # noqa: E402
 
 from ..config import Settings  # noqa: E402
+from ..provenance import _period_text  # noqa: E402
 from . import style  # noqa: E402
 from .registry import VizContext, all_charts, register_chart  # noqa: E402
 
@@ -131,8 +132,8 @@ def _write_index(fig_dir: Path, paths: list[Path], field_name: str, prov) -> Pat
     if prov is not None:
         src = "合成データ" if prov.is_synthetic else "特許庁バルクデータ"
         meta = (
-            f'<p class="meta">対象: {field_name} ／ {prov.filters.get("start_year")}–'
-            f'{prov.filters.get("end_year")}年 ／ 出所: {src}<br>'
+            f'<p class="meta">対象: {field_name} ／ {_period_text(prov.filters)}'
+            f' ／ 出所: {src}<br>'
             f'来歴: <code>{prov.run_id}</code> データ版 <code>{prov.dataset_version}</code>'
             f' ／ 生成 {prov.generated_at[:19]}Z ／ コード {prov.code_version}<br>'
             f'数値の突合は <code>python -m patentpipe.cli audit</code>、'

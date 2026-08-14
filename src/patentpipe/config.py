@@ -33,6 +33,25 @@ def _resolve(base: Path, p: str) -> Path:
     return pp if pp.is_absolute() else (base / pp)
 
 
+def period_label(settings: "Settings") -> str:
+    """期間設定を人が読む1語にする。None（制限なし）を "None–None" と出さないため。"""
+    s, e = settings.start_year, settings.end_year
+    if s is None and e is None:
+        return "全期間"
+    if s is None:
+        return f"〜{e}年"
+    if e is None:
+        return f"{s}年〜"
+    return f"{s}–{e}年"
+
+
+def _opt_int(value: Any) -> int | None:
+    """空欄・null・空文字は「制限なし」として None を返す。"""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    return int(value)
+
+
 @dataclass
 class Settings:
     """settings.yaml の内容と解決済みパスを保持する。"""
@@ -41,8 +60,11 @@ class Settings:
     hdd_raw: Path
     ssd_work: Path
     output: Path
-    start_year: int
-    end_year: int
+    # 対象期間（出願年）。**None = 制限なし**。
+    # 2026-08-13に「過去15年分のみ」の制約を撤廃したので既定は None/None。
+    # ここを安易に数値へ戻すと、範囲外の年が _filter_period() で無言で捨てられる。
+    start_year: int | None
+    end_year: int | None
     doc_types: list[str]
     field_match: str
     portfolio_cagr_years: int
@@ -69,8 +91,8 @@ class Settings:
             hdd_raw=_resolve(root, paths.get("hdd_raw", "data/sample/hdd_raw")),
             ssd_work=_resolve(root, paths.get("ssd_work", "data/work")),
             output=_resolve(root, paths.get("output", "output")),
-            start_year=int(period.get("start_year", 2011)),
-            end_year=int(period.get("end_year", 2025)),
+            start_year=_opt_int(period.get("start_year")),
+            end_year=_opt_int(period.get("end_year")),
             doc_types=list(raw.get("doc_types", ["patent"]) or ["patent"]),
             field_match=str(raw.get("field_match", "primary")).lower(),
             portfolio_cagr_years=int((raw.get("portfolio", {}) or {}).get("cagr_years", 5)),

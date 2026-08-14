@@ -102,8 +102,20 @@ def test_detects_duplicates_and_bad_dates(settings: Settings):
     assert _check(rep, "duplicate").status == FAIL
     assert _check(rep, "date_order").status in (WARN, FAIL)
     assert _check(rep, "future_date").status == FAIL
-    assert _check(rep, "out_of_period").status in (WARN, FAIL)
+    # 期間制限は撤廃済み（既定＝全期間）なので、1990年出願は「期間外」ではない
+    assert _check(rep, "out_of_period").status == OK
     assert rep.worst == FAIL
+
+
+def test_detects_out_of_period_when_limited(settings: Settings):
+    """期間を明示指定したときだけ「期間外」を拾うこと。"""
+    limited = dataclasses.replace(settings, start_year=2011, end_year=2025)
+    rows = [_row(application_number=f"JP2020-{i:06d}") for i in range(1, 11)]
+    rows += [_row(application_number="JP2020-000902", application_year=1990)]
+    _write_canonical(limited, rows)
+    rep = run_doctor(limited)
+
+    assert _check(rep, "out_of_period").status in (WARN, FAIL)
 
 
 def test_detects_missing_columns(settings: Settings):

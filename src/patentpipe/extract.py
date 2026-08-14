@@ -346,14 +346,21 @@ def _dedupe_keep_last(df: pl.DataFrame) -> pl.DataFrame:
 # --- フィルタ ------------------------------------------------------------
 
 def _filter_period(df: pl.DataFrame, settings: Settings) -> pl.DataFrame:
-    """対象期間（出願年）でフィルタ。出願年欠損は残す（公開年基準集計に使える）。"""
-    return df.filter(
-        pl.col("application_year").is_null()
-        | (
-            (pl.col("application_year") >= settings.start_year)
-            & (pl.col("application_year") <= settings.end_year)
-        )
-    )
+    """対象期間（出願年）でフィルタ。出願年欠損は残す（公開年基準集計に使える）。
+
+    `start_year`/`end_year` が None なら、その側の制限をかけない（既定は両方 None＝全期間）。
+    ここで無言に落とすと「数時間走らせた末に0行」という最悪の事故になるので、
+    範囲外を捨てたときは件数を必ず呼び出し側へ見せること（呼び出し元でログ済み）。
+    """
+    if settings.start_year is None and settings.end_year is None:
+        return df
+    cond = pl.col("application_year").is_null()
+    inrange = pl.lit(True)
+    if settings.start_year is not None:
+        inrange = inrange & (pl.col("application_year") >= settings.start_year)
+    if settings.end_year is not None:
+        inrange = inrange & (pl.col("application_year") <= settings.end_year)
+    return df.filter(cond | inrange)
 
 
 def _filter_doc_types(df: pl.DataFrame, settings: Settings) -> pl.DataFrame:

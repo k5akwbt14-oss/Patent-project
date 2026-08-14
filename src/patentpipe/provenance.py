@@ -52,6 +52,18 @@ def file_digest(path: Path, chunk: int = 1 << 20) -> str:
     return h.hexdigest()[:16]
 
 
+def _period_text(filters: dict[str, Any]) -> str:
+    """来歴表示用の期間文字列。両端 None（＝全期間）を "None–None年" と出さないため。"""
+    s, e = filters.get("start_year"), filters.get("end_year")
+    if s is None and e is None:
+        return "全期間"
+    if s is None:
+        return f"〜{e}年"
+    if e is None:
+        return f"{s}年〜"
+    return f"{s}–{e}年"
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -155,7 +167,7 @@ class RunProvenance:
         scope = self.filters.get("field_name") or "全分野"
         return (
             f"{self.run_id} · {self.dataset_version} · {src} · {scope} · "
-            f"{self.filters.get('start_year')}–{self.filters.get('end_year')}年"
+            f"{_period_text(self.filters)}"
         )
 
 
@@ -322,7 +334,7 @@ def render_audit(man: dict[str, Any], results: list[dict[str, Any]]) -> str:
         f"  生成(analyze) : {man.get('generated_at')}",
         f"  コード版      : {man.get('code_version')}   設定: {man.get('config_digest')}",
         f"  絞り込み      : 分野={f.get('field_name')}({f.get('field_id')}) "
-        f"判定={f.get('field_match')} 期間={f.get('start_year')}–{f.get('end_year')} "
+        f"判定={f.get('field_match')} 期間={_period_text(f)} "
         f"種別={'/'.join(f.get('doc_types') or [])}",
         f"  対象企業      : {len(man.get('companies') or [])}社",
         "",

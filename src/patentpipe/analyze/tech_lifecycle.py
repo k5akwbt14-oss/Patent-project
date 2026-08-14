@@ -94,10 +94,16 @@ def _stage(app_slope: float | None, applicant_slope: float | None) -> str | None
 
 
 def _as_of_year(settings) -> int:
-    """データが出揃っていると見なせる最終出願年。"""
+    """データが出揃っていると見なせる最終出願年。
+
+    `end_year` は None（期間制限なし）を取り得るので、その場合は公開ラグだけで決める。
+    """
     today = date.today()
     lag_years = _PUBLICATION_LAG_MONTHS // 12
-    return min(int(settings.end_year), today.year - lag_years - 1)
+    lag_bound = today.year - lag_years - 1
+    if settings.end_year is None:
+        return lag_bound
+    return min(int(settings.end_year), lag_bound)
 
 
 @register("tech_lifecycle")
