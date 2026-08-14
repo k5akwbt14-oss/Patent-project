@@ -170,6 +170,33 @@ def seiri_to_rows(rec: SeiriRecord, image_date: str, image: str) -> dict[str, li
                 "profile": rec.profile, "source": src,
             })
 
+    elif rec.master == "registrm":
+        # 権利者は「いま誰が持っているか」。出願人とは別テーブル
+        for i, h in enumerate(rec.applicants, 1):
+            add("right_persons", {
+                **common, "registration_number": rec.fields.get("registration_number"),
+                "seq": i, "right_person_id": h.get("id"),
+                "right_person_name": h.get("name"), "share": None, "source": src,
+            })
+
+    elif rec.master == "cdocm":
+        for c in rec.citations:
+            add("citations", {
+                **common,
+                "cited_doc_number": c.get("document"),
+                "citation_type": c.get("citation_type"),
+                "cited_kind": "patent",
+                "drafted_date": _date(c.get("drafted_date")),
+                "source": src,
+            })
+
+    for ft in rec.fterms:
+        add("classifications", {
+            **common, "scheme": "fterm", "code": ft, "kind": "search",
+            "is_primary": False, "version": None,
+            "profile": rec.profile, "source": src,
+        })
+
     for code, kind, primary in rec.ipc:
         add("classifications", {
             **common, "scheme": "ipc", "code": code, "kind": kind,
@@ -267,6 +294,25 @@ def ingest_image(
     return buf.flush_all()
 
 
+def _ingest_worker(args: tuple) -> tuple[str, dict | None, str | None]:
+    """別プロセスで1イメージを取り込む。
+
+    プロセス並列にするのは、パースがCPU律速で GIL に阻まれるため
+    （実測: 17.5MB/s のうち抽出処理が37%、残りが lxml のパース）。
+    設定とパーサはプロセスごとに組み直す（pickle できないものを渡さない）。
+    """
+    ssd_work, iso_str, masters = args
+    import dataclasses
+
+    settings = dataclasses.replace(Settings.load(), ssd_work=Path(ssd_work))
+    parser = SeiriIsoParser(load_field_map())
+    iso = Path(iso_str)
+    try:
+        return iso.stem, ingest_image(settings, parser, iso, masters), None
+    except Exception as e:  # noqa: BLE001 - 1本の破損で夜間バッチを止めない
+        return iso.stem, None, repr(e)
+
+
 # ---------------------------------------------------------------------------
 # 第2段: 統合（年ごとに1回だけ）
 # ---------------------------------------------------------------------------
@@ -357,11 +403,15 @@ def build(
     limit: int = 0,
     merge: bool = True,
     keep_staging: bool = False,
+    workers: int = 1,
 ) -> dict:
     """取込→統合を通しで実行する。
 
     `limit` を与えると先頭N本だけ（小規模検証用）。
     途中で落ちても、台帳に載っているイメージは次回スキップする。
+
+    `workers` > 1 でイメージ単位のプロセス並列。**HDDの読み出しが律速**なので、
+    上げすぎるとシークが増えて逆に遅くなる（3〜4が目安）。
     """
     masters = list(masters)
     parser = SeiriIsoParser(load_field_map())
@@ -382,31 +432,51 @@ def build(
     t0 = time.time()
     total_rows = 0
     failed = 0
-    for i, iso in enumerate(todo, 1):
-        t_img = time.time()
-        try:
-            written = ingest_image(settings, parser, iso, masters)
+
+    def _record(stem: str, written: dict | None, err: str | None, secs: float) -> int:
+        nonlocal total_rows, failed
+        if err is None and written is not None:
             n = sum(written.values())
             total_rows += n
-            manifest["images"][iso.stem] = {
+            manifest["images"][stem] = {
                 "status": "ok", "rows": n, "tables": written,
-                "image_date": image_date_of(iso), "at": _now(),
-                "seconds": round(time.time() - t_img, 1),
+                "at": _now(), "seconds": round(secs, 1),
             }
-        except Exception as e:  # noqa: BLE001 - 1本の破損で夜間バッチを止めない
-            failed += 1
-            manifest["images"][iso.stem] = {
-                "status": "failed", "error": repr(e), "at": _now(),
-            }
-            print(f"[build] ✕ {iso.name}: {e}", flush=True)
-        save_manifest(settings, manifest)   # 1本ごとに確定（電源断に備える）
+            return n
+        failed += 1
+        manifest["images"][stem] = {"status": "failed", "error": err, "at": _now()}
+        print(f"[build] ✕ {stem}: {err}", flush=True)
+        return 0
 
-        done = i
+    def _progress(done: int) -> None:
         el = time.time() - t0
-        eta = el / done * (len(todo) - done)
-        print(f"  {done}/{len(todo)}  {iso.name[:34]:<34} "
-              f"累計 {total_rows:,}行  {el / 60:,.1f}分経過  残り約 {eta / 60:,.0f}分",
-              flush=True)
+        eta = el / done * (len(todo) - done) if done else 0
+        print(f"  {done}/{len(todo)}  累計 {total_rows:,}行  "
+              f"{el / 60:,.1f}分経過  残り約 {eta / 60:,.0f}分", flush=True)
+
+    if workers > 1 and todo:
+        # ★HDDからの読み出しが律速。並列を上げすぎるとシークが増えて逆に遅くなる。
+        #   3〜4が目安（`docs/MASTER_PLAN.md` P4）。
+        from concurrent.futures import ProcessPoolExecutor
+
+        args = [(str(settings.ssd_work), str(p), masters) for p in todo]
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            for i, (stem, written, err) in enumerate(
+                    pool.map(_ingest_worker, args), 1):
+                _record(stem, written, err, 0.0)
+                save_manifest(settings, manifest)  # 1本ごとに確定（電源断に備える）
+                _progress(i)
+    else:
+        for i, iso in enumerate(todo, 1):
+            t_img = time.time()
+            try:
+                written = ingest_image(settings, parser, iso, masters)
+                err = None
+            except Exception as e:  # noqa: BLE001 - 1本の破損で夜間バッチを止めない
+                written, err = None, repr(e)
+            _record(iso.stem, written, err, time.time() - t_img)
+            save_manifest(settings, manifest)
+            _progress(i)
 
     result = {"images": len(todo), "failed": failed, "rows": total_rows, "merged": {}}
     if not merge:

@@ -162,15 +162,15 @@ def cmd_houjin_match(settings: Settings) -> int:
 
 
 def cmd_build_master(settings: Settings, limit: int = 0, masters: str = "appm",
-                     keep_staging: bool = False) -> int:
+                     keep_staging: bool = False, workers: int = 1) -> int:
     """整理標準化ISO → 正規化Parquet（P4）。
 
     夜間バッチ想定。台帳に載っているイメージは飛ばすので、
     途中で電源が落ちても同じコマンドで続きから走る。
 
         set PATENTPIPE_SETTINGS=config\\settings.real.yaml
-        python -m patentpipe.cli build-master --limit 5     # まず数本で確かめる
-        python -m patentpipe.cli build-master               # 全1,135本
+        python -m patentpipe.cli build-master --limit 5             # まず数本で確かめる
+        python -m patentpipe.cli build-master --workers 4          # 全1,135本を4並列
     """
     from .build_master import build
 
@@ -181,7 +181,8 @@ def cmd_build_master(settings: Settings, limit: int = 0, masters: str = "appm",
 
     res = build(settings, settings.hdd_raw,
                 masters=[m.strip() for m in masters.split(",") if m.strip()],
-                limit=limit, merge=True, keep_staging=keep_staging)
+                limit=limit, merge=True, keep_staging=keep_staging,
+                workers=workers)
     print(f"\n[build-master] 取込 {res['images']}本 / 失敗 {res['failed']} / "
           f"{res['rows']:,}行")
     for key, n in sorted(res["merged"].items()):
@@ -349,6 +350,10 @@ def main(argv: list[str] | None = None) -> int:
         help="build-master の対象マスタ（カンマ区切り。例 appm,searchm）",
     )
     parser.add_argument(
+        "--workers", type=int, default=1,
+        help="build-master のプロセス並列数。HDDの読み出しが律速なので3〜4が目安",
+    )
+    parser.add_argument(
         "--keep-staging", action="store_true",
         help="build-master で統合後も断片を残す（調査用。数十GB残るので通常は不要）",
     )
@@ -427,7 +432,8 @@ def _dispatch(args) -> int:
     elif args.command == "schema":
         return cmd_schema(args.table)
     elif args.command == "build-master":
-        return cmd_build_master(settings, args.limit, args.masters, args.keep_staging)
+        return cmd_build_master(settings, args.limit, args.masters,
+                                args.keep_staging, args.workers)
     return 0
 
 

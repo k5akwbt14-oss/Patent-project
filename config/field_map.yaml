@@ -347,6 +347,30 @@ seiri_hyojunka:
             application_number: "application-reference/document-id/doc-number/text()"
             application_date: "application-reference/document-id/date/text()"
             law: "jp:law/text()"
+            # ★登録番号の格納場所が年代で変わる（実測）。
+            #   2004年版: NA 393件 / B 393件 / B9 7件
+            #   2019年版: B9 1,000件（NAは全ファイルを通じて1件も無い）
+            #   片方だけで書くと、もう一方の年代が丸ごと空になる
+            registration_number: "publication-reference[@jp:kind-of-jp='NA' or @jp:kind-of-jp='B9']/document-id/doc-number/text()"
+            registration_date: "publication-reference[@jp:kind-of-jp='NA' or @jp:kind-of-jp='B9']/document-id/date/text()"
+            invention_title: "invention-title/text()"
+            claim_count: "jp:number-of-claim-info/text()"
+            # 存続期間満了日（出願日+20年と一致することを確認済み）
+            expiration_date: "jp:detail-of-registration-info/jp:final-date-of-duration/text()"
+            # 権利消滅日。消滅済みの権利にしか入らない
+            termination_date: "jp:detail-of-registration-info/jp:termination-of-right-date/text()"
+            register_closing_date: "jp:closed-register-info/jp:register-closing-date/text()"
+            cancellation_classification: "jp:detail-of-registration-info/jp:cancellation-classification/text()"
+          # 権利者。出願人と違い「いま誰が持っているか」を表す（共有なら繰り返す）
+          # ★識別番号だけ接頭辞なし（registered-number）
+          applicants:
+            container: "jp:holder-of-right-or-attorney-info/jp:holder-of-right-info"
+            name: "jp:name/text()"
+            id: "registered-number/text()"
+          agents:
+            container: "jp:holder-of-right-or-attorney-info/jp:attorney-info"
+            name: "jp:name/text()"
+            id: "registered-number/text()"
 
     # ========================================================================
     # 引用文献マスタ。他社ブロックマトリクス・被引用数（強特許判定）の素材
@@ -362,12 +386,25 @@ seiri_hyojunka:
             law: "filing-info/law/text()"
             cited_type: "cited-remain-data-info/cited-type/text()"
             drafting_date: "cited-remain-data-info/drafting-date/text()"
+          citations:
+            container: "cited-remain-data-info"
+            citation_type: "cited-type/text()"
+            drafted_date: "drafting-date/text()"
+            document: "internal-appli-cited-doc-prof/cited-document-number/text()"
         xml:
           record_tag: "infdoc"
           base: "jp:internal-appli-cited-doc-info"
           fields:
+            # ★このマスタに出願日は無い（country と doc-number のみ）
             application_number: "application-reference/document-id/doc-number/text()"
             law: "jp:law/text()"
+          # 引用。起案(cited-remain-data-info)ごとに文献が繰り返す2段構造。
+          # 起案日と引用種別は起案単位、文献番号は文献単位にある
+          citations:
+            container: "jp:cited-remain-data-info"
+            citation_type: "jp:cited-type/text()"
+            drafted_date: "jp:drafting-date/text()"
+            document: "jp:internal-appli-cited-doc-prof/jp:cited-document-number/text()"
 
     # ========================================================================
     # サーチマスタ。Fターム全件（課題×解決手段マップの軸）とサーチIPC
@@ -384,6 +421,10 @@ seiri_hyojunka:
             law: "filing-info/law/text()"
             literature_number: "literature-info/typically-literature-no/text()"
             public_announcement_date: "literature-info/public-announcement-date/text()"
+          fterm:
+            container: "F-term-info/theme-code-F-term"
+            theme: "theme-code/text()"
+            term: "F-term/text()"
           ipc:
             containers:
               - path: "IPC-for-search-info/IPC-for-search"
@@ -399,7 +440,25 @@ seiri_hyojunka:
           base: "jp:search-article-info"
           fields:
             application_number: "application-reference/document-id/doc-number/text()"
+            application_date: "application-reference/document-id/date/text()"
             law: "jp:law/text()"
+            literature_number: "jp:literature-info/jp:typically-literature-no/text()"
+          # ★Fタームは theme-code(5桁) と F-term(4桁) が別要素。
+          #   連結して "3D001AA02" の形にする（課題×解決手段マップの軸）
+          fterm:
+            container: "jp:F-term-info/jp:theme-code-F-term"
+            theme: "jp:theme-code/text()"
+            term: "jp:F-term/text()"
+          ipc:
+            containers:
+              - path: "jp:IPC-for-search-info/jp:IPC-for-search"
+                kind: "search"
+            parts:
+              ["jp:IPC-section", "jp:IPC-class", "jp:IPC-subclass",
+               "jp:IPC-main-group", "jp:IPC-separator", "jp:IPC-sub-group"]
+            primary_flag: "jp:IPC-classification"
+            primary_value: "*"
+            version: "jp:IPC-version"
 
     # ========================================================================
     # IPCマスタ。★XMLのみ（2006〜）。IPC第8版への再分類

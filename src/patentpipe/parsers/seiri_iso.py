@@ -180,6 +180,10 @@ class SeiriRecord:
     events: list[dict[str, str]] = field(default_factory=list)
     # PCT指定国
     designated_states: list[str] = field(default_factory=list)
+    # 引用文献（cdocm）。起案単位に文献が繰り返す2段構造
+    citations: list[dict[str, str]] = field(default_factory=list)
+    # Fターム（searchm）。テーマコード+タームを連結した形
+    fterms: list[str] = field(default_factory=list)
     profile: str = ""
     master: str = ""
     source: str = ""     # ISO内のパス
@@ -425,6 +429,8 @@ class SeiriIsoParser:
             rec.events = self._events(base, pcfg.get("events"))
             if "designated_states" in pcfg:
                 rec.designated_states = self._xp(base, pcfg["designated_states"])
+            rec.citations = self._citations(base, pcfg.get("citations"))
+            rec.fterms = self._fterms(base, pcfg.get("fterm"))
             if "ipc" in pcfg:
                 rec.ipc = self._ipc(base, pcfg["ipc"])
 
@@ -463,6 +469,38 @@ class SeiriIsoParser:
                     "code": code or "",
                     "date": date_s or "",
                 })
+        return out
+
+    def _citations(self, base, spec: dict | None) -> list[dict[str, str]]:
+        """引用文献。**起案(cited-remain-data-info)ごとに文献が繰り返す2段構造**。
+
+        起案日と引用種別は起案単位、文献番号は文献単位にある。
+        起案の属性を各文献へ配ってフラットにする（1引用ペア=1行にするため）。
+        """
+        if not spec:
+            return []
+        out: list[dict[str, str]] = []
+        for grp in self._elems(base, spec["container"]):
+            ctype = self._first(grp, spec["citation_type"]) or ""
+            drafted = self._first(grp, spec["drafted_date"]) or ""
+            for doc in self._xp(grp, spec["document"]):
+                out.append({"document": doc, "citation_type": ctype, "drafted_date": drafted})
+        return out
+
+    def _fterms(self, base, spec: dict | None) -> list[str]:
+        """Fターム。**テーマコード(5桁)とターム(4桁)が別要素**なので連結する。
+
+        例: theme-code=3D001 / F-term=AA02 → "3D001AA02"
+        片方だけでは分類として意味を成さない。
+        """
+        if not spec:
+            return []
+        out: list[str] = []
+        for el in self._elems(base, spec["container"]):
+            theme = self._first(el, spec["theme"])
+            term = self._first(el, spec["term"])
+            if theme and term:
+                out.append(f"{theme}{term}")
         return out
 
     def _priorities(self, base, spec: dict | None) -> list[dict[str, str]]:
