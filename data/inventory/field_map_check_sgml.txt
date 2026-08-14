@@ -1,0 +1,53 @@
+# profile=sgml  master=appm
+# image : P2001-25(01-01)20020327.ISO
+# member: /patent/appm/contents/data0001/0001.sgm
+# レコード数: 300
+
+## 項目ごとの充足率
+  application_number           300/300  100.0%
+  application_date             300/300  100.0%
+  publication_number           289/300   96.3%
+  publication_date             289/300   96.3%
+  registration_number          223/300   74.3%
+  registration_date            223/300   74.3%
+  invention_title              300/300  100.0%
+  claim_count                  299/300   99.7%
+  claim_count_registered       195/300   65.0%
+  law                          300/300  100.0%
+  kind_of_application          300/300  100.0%
+  applicants                   300/300  100.0%
+  ipc_codes                    300/300  100.0%
+
+## 出願人の識別番号 保持率
+  あり: 164 者 (50.5%)
+  なし: 161 者 (49.5%)
+
+## 抽出例
+  レコード 1
+    application_number       1973032882
+    application_date         19730322
+    publication_number       1974120296
+    publication_date         19741116
+    registration_number      0001120049
+    registration_date        19821028
+    invention_title          ホウデンカコウノ　セイギヨホウホウ　オヨビ　ソウチ
+    claim_count              None
+    claim_count_registered   None
+    law                      1
+    kind_of_application      0002
+    applicants               [('三菱電機株式会社', '000000601')]
+    ipc_codes                [('B23P1/02', True), ('B23P1/08', True)]
+  レコード 2
+    application_number       1980013782
+    application_date         19800208
+    publication_number       1980110556
+    publication_date         19800826
+    registration_number      0002141372
+    registration_date        20000623
+    invention_title          組織接着剤およびその製造方法
+    claim_count              2
+    claim_count_registered   None
+    law                      1
+    kind_of_application      0002
+    applicants               [('イムノ\u3000アクチエンゲゼルシャフト', '')]
+    ipc_codes                [('A61L17/00', True), ('C09J3/18', False), ('A61L24/00', True), ('A61L25/00', False)]

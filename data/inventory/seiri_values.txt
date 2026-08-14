@@ -1,0 +1,33 @@
+# XML期 appm  P2003-25(01-01)20040317-XML.ISO  500レコード
+
+## publication-reference@kind-of-jp の分布
+  A               436 件   例: doc-number=1980062013 date=19800510
+  B9              183 件   例: doc-number=2753242 date=19980227
+  T                63 件   例: doc-number=1989501755 date=19890622
+  B                21 件   例: doc-number=1986058445 date=19861211
+  NA               21 件   例: doc-number=1469541 date=19881214
+  S                 1 件   例: doc-number=WO1991011687 date=19920206
+
+## 1レコードあたりの publication-reference 個数
+  1 個:   296 レコード
+  2 個:   183 レコード
+  3 個:    21 レコード
+
+## applicant/addressbook@lang の分布
+  ja          553 件
+  en          253 件
+  → 全部拾うと出願人 806 者、lang=ja だけなら 553 者（1.46倍の水増し）
+
+## lang=ja の出願人のうち registered-number(識別番号) を持つ割合
+  あり: 411 者 (74.3%)
+  なし: 142 者 (25.7%)
+
+# SGML期 appm  P2001-25(01-01)20020327.ISO  500レコード
+
+## SGML期は番号の種類ごとに要素名が別（＝属性での判別が不要）
+  identification-number                1962 件 (3.92/レコード)
+  application-number                    522 件 (1.04/レコード)
+  unexamined-publication-number         468 件 (0.94/レコード)
+  registration-number                   288 件 (0.58/レコード)
+  examined-publication-number           222 件 (0.44/レコード)
+  translation-publication-number         32 件 (0.06/レコード)

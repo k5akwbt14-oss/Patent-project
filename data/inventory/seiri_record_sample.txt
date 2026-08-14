@@ -1,0 +1,36 @@
+# XML期 appm  P2003-25(01-01)20040317-XML.ISO
+
+--- レコード 1 ---
+  application-reference  kind=0000 doc-number=1988024114     date=19880205  kind-code=
+  publication-reference  kind=A    doc-number=1988194666     date=19880811  kind-code=A
+  publication-reference  kind=B9   doc-number=2753242        date=19980227  kind-code=B2
+  printed-with-grant     kind=     doc-number=2753242        date=19980518  kind-code=
+  invention-title: 粉末形態の濃縮物を水と混合させることによって医療用溶液を調合するためのシステム、該システムによる処置
+
+--- レコード 2 ---
+  application-reference  kind=0000 doc-number=1988058795     date=19880311  kind-code=
+  publication-reference  kind=A    doc-number=1989231936     date=19890918  kind-code=A
+  publication-reference  kind=B9   doc-number=2773078        date=19980424  kind-code=B2
+  printed-with-grant     kind=     doc-number=2773078        date=19980709  kind-code=
+  invention-title: 処理装置及びその洗浄方法
+
+--- レコード 3 ---
+  application-reference  kind=0000 doc-number=1988139393     date=19880608  kind-code=
+  publication-reference  kind=A    doc-number=1989309665     date=19891214  kind-code=A
+  publication-reference  kind=B9   doc-number=3496679        date=20031128  kind-code=B2
+  printed-with-grant     kind=     doc-number=3496679        date=20040216  kind-code=
+  invention-title: 液状又はペースト状食品の製造法
+
+--- レコード 4 ---
+  application-reference  kind=0000 doc-number=1988277037     date=19881031  kind-code=
+  publication-reference  kind=A    doc-number=1990122045     date=19900509  kind-code=A
+  publication-reference  kind=B9   doc-number=2996251        date=19991029  kind-code=B2
+  printed-with-grant     kind=     doc-number=2996251        date=19991227  kind-code=
+  invention-title: 成形加工用アルミニウム合金圧延板およびその製造方法
+
+--- レコード 5 ---
+  application-reference  kind=0000 doc-number=1989062648     date=19890314  kind-code=
+  publication-reference  kind=A    doc-number=1990242647     date=19900927  kind-code=A
+  publication-reference  kind=B9   doc-number=2602090        date=19970129  kind-code=B2
+  printed-with-grant     kind=     doc-number=2602090        date=19970423  kind-code=
+  invention-title: 乾燥洗い米、及びその製造方法、並びに乾燥洗い米の包装方法
