@@ -142,15 +142,39 @@ def _decoded_lines(
         yield buf.decode(encoding, "replace")
 
 
+def _reader(lines: Iterator[str]):
+    """TSV用のリーダ。**クォート解釈は必ず無効にする。**
+
+    ★ここを既定のままにすると静かにデータが消える。
+      特許庁のTSVは「引用符で囲む」形式ではなく、自由記述欄（非特許文献の書名・
+      著者名など）に `"` がそのまま入る。csv の既定はこれを引用符の開始とみなし、
+      次の `"` まで**改行をまたいで**1フィールドとして飲み込む。
+
+      実測（`08/upd_non_p_bib.tsv`）:
+        既定       2,122,924行（うち列数ズレ 1,080）
+        QUOTE_NONE 2,539,241行（列数ズレ 0）
+      → **416,317行（16%）が黙って消えていた。**
+    """
+    return csv.reader(lines, delimiter="\t", quoting=csv.QUOTE_NONE)
+
+
 def iter_rows(fh: IO[bytes], encoding: str = ENCODING) -> Iterator[dict[str, str]]:
     """TSVを1行ずつ dict で返す（1行目をヘッダとして使う）。
 
     全行をメモリに載せない。列名は実データのものをそのまま使い、
     正準名への読み替えは `field_map.yaml` 側の責務にする。
     """
-    reader = csv.DictReader(_decoded_lines(fh, encoding), delimiter="\t")
+    reader = _reader(_decoded_lines(fh, encoding))
+    try:
+        header = next(reader)
+    except StopIteration:
+        return
     for row in reader:
-        yield row
+        # 列数が合わない行も捨てない（欠けは空文字、余りは末尾に落とす）。
+        # 落とすと「読めた件数」が静かに減り、突合で初めて気づくことになる
+        if len(row) < len(header):
+            row = row + [""] * (len(header) - len(row))
+        yield dict(zip(header, row))
 
 
 def iter_batches(

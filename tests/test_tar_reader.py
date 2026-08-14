@@ -83,6 +83,40 @@ def test_peek_columns(archive: Path):
     assert tr.peek_columns(archive, "01/a.tsv") == ["law_cd", "app_num", "app_dt"]
 
 
+def test_double_quotes_in_free_text_do_not_swallow_rows(tmp_path: Path):
+    """★自由記述の `"` でデータが消えないこと。
+
+    特許庁のTSVは引用符で囲む形式ではないが、非特許文献の書名などに `"` が
+    そのまま入る。csv の既定はこれを引用符の開始とみなし、次の `"` まで
+    **改行をまたいで**1フィールドとして飲み込む。
+    実データ(08/upd_non_p_bib.tsv)では 416,317行（16%）が静かに消えていた。
+    """
+    p = tmp_path / "q.tar.gz"
+    _make_tar(p, {"08/bib.tsv": (
+        'isn\ttitle\tpage\n'
+        '1\t"Nature" 誌の記事\t10\n'
+        '2\t通常の書名\t20\n'
+        '3\t引用符が片方だけ "\t30\n'
+        '4\t次の行も無事か\t40\n'
+    )})
+    with tr.open_member(p, "08/bib.tsv") as fh:
+        rows = list(tr.iter_rows(fh))
+    assert len(rows) == 4, f"行が消えている: {rows}"
+    assert rows[0]["title"] == '"Nature" 誌の記事'
+    assert rows[2]["title"] == '引用符が片方だけ "'
+    assert rows[3]["page"] == "40"
+
+
+def test_short_rows_are_padded_not_dropped(tmp_path: Path):
+    """列が欠けた行も捨てない。捨てると件数が静かに減る。"""
+    p = tmp_path / "s.tar.gz"
+    _make_tar(p, {"x/s.tsv": "a\tb\tc\n1\t2\t3\n4\t5\n"})
+    with tr.open_member(p, "x/s.tsv") as fh:
+        rows = list(tr.iter_rows(fh))
+    assert len(rows) == 2
+    assert rows[1] == {"a": "4", "b": "5", "c": ""}
+
+
 def test_extract_to_staging_writes_and_skips_on_rerun(archive: Path, tmp_path: Path):
     staging = tmp_path / "staging"
     first = tr.extract_to_staging(archive, ["01/a.tsv"], staging)
