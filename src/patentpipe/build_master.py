@@ -322,6 +322,8 @@ def ingest_image(
         f.unlink(missing_ok=True)
 
     buf = Buffer(settings=settings, image=image)
+    total_seen = 0
+    present: list[str] = []
     for master in masters:
         try:
             parser.profiles_for(master)
@@ -344,6 +346,14 @@ def ingest_image(
                 "出願番号/法コードの取り出しに失敗している"
             )
     return buf.flush_all()
+
+
+class NoRecordsInImage(ValueError):
+    """指定マスタのレコードが1件も無かった。
+
+    **取込済みとして台帳に残さない**ためのもの。ok にしてしまうと、
+    後からマスタを足したときに再訪されず、そのイメージが永久に欠ける。
+    """
 
 
 def _ingest_worker(args: tuple) -> tuple[str, dict | None, str | None]:
