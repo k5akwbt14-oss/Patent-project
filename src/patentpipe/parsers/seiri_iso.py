@@ -45,6 +45,118 @@ EXT_PROFILE = {"sgm": "sgml", "xml": "xml"}
 CTG_LINE = re.compile(rb"[^\r\n]+")
 
 
+# field_map に書くパスの形。ここに収まるものは専用の走査で解決し、
+# 収まらないものだけ lxml の XPath へ落とす（下の `_Path` 参照）。
+_STEP = re.compile(
+    r"^(?:(?P<prefix>[A-Za-z][\w.-]*):)?(?P<name>[\w.-]+)"
+    r"(?:\[@(?:(?P<apre>[A-Za-z][\w.-]*):)?(?P<attr>[\w.-]+)='(?P<val>[^']*)'\])?$"
+)
+
+
+class _Path:
+    """`a/b/text()` のような単純パスを、子要素の直接走査に落とし込む。
+
+    ## なぜ自前で持つのか
+    実測で **XPath評価が全体の44%**（1レコードあたり58回）を占めていた。
+    整理標準化は1,691GBあり、1プロセスで93〜98時間かかる見積りだったので、
+    ここは無視できない。パスの構文は下記に限られているため、専用の走査で足りる。
+
+    対応する形:
+        `a/b/text()`                要素をたどってテキスト
+        `a/@attr` / `@attr`         属性
+        `a[@lang='ja']/name/text()` 属性で絞ってからたどる
+        `jp:a/jp:b/text()`          接頭辞つき（名前空間URIに解決してタグを直接比較）
+
+    これ以外（`or` を含む述語など）は `supported=False` になり、
+    呼び出し側が lxml の XPath へ落とす。**取りこぼすくらいなら遅い方を選ぶ。**
+    """
+
+    __slots__ = ("steps", "attr", "want_text", "supported")
+
+    def __init__(self, path: str, ns: dict[str, str]):
+        self.steps: list[tuple[str, tuple[str, str] | None]] = []
+        self.attr: str | None = None
+        self.want_text = False
+        self.supported = True
+
+        parts = [p for p in path.split("/") if p]
+        if parts and parts[-1] == "text()":
+            self.want_text = True
+            parts.pop()
+        elif parts and parts[-1].startswith("@"):
+            last = parts.pop()[1:]
+            self.attr = self._qualify(last, ns)
+            if self.attr is None:
+                self.supported = False
+                return
+
+        for p in parts:
+            m = _STEP.match(p)
+            if not m:
+                self.supported = False
+                return
+            tag = self._tag(m.group("prefix"), m.group("name"), ns)
+            if tag is None:
+                self.supported = False
+                return
+            filt = None
+            if m.group("attr"):
+                akey = self._tag(m.group("apre"), m.group("attr"), ns)
+                if akey is None:
+                    self.supported = False
+                    return
+                filt = (akey, m.group("val"))
+            self.steps.append((tag, filt))
+
+        if not self.want_text and self.attr is None:
+            # 要素そのものを取る用途（container 指定）
+            self.want_text = False
+
+    @staticmethod
+    def _tag(prefix: str | None, name: str, ns: dict[str, str]) -> str | None:
+        if not prefix:
+            return name
+        uri = ns.get(prefix)
+        return f"{{{uri}}}{name}" if uri else None
+
+    @classmethod
+    def _qualify(cls, raw: str, ns: dict[str, str]) -> str | None:
+        if ":" in raw:
+            pre, name = raw.split(":", 1)
+            return cls._tag(pre, name, ns)
+        return raw
+
+    def elements(self, node) -> list:
+        """パスの示す要素群を返す（最後の text()/@attr は適用しない）。"""
+        current = [node]
+        for tag, filt in self.steps:
+            nxt = []
+            for el in current:
+                for child in el:
+                    if child.tag != tag:
+                        continue
+                    if filt is not None and child.get(filt[0]) != filt[1]:
+                        continue
+                    nxt.append(child)
+            if not nxt:
+                return []
+            current = nxt
+        return current
+
+    def values(self, node) -> list[str]:
+        out: list[str] = []
+        for el in self.elements(node):
+            if self.attr is not None:
+                v = el.get(self.attr)
+            else:
+                v = el.text
+            if v:
+                v = v.strip()
+                if v:
+                    out.append(v)
+        return out
+
+
 class SeiriRecordTagMismatch(ValueError):
     """設定のレコード境界タグが実データと合っていない。
 
@@ -135,6 +247,8 @@ class SeiriIsoParser:
         self.ns: dict[str, str] = cfg.get("namespaces") or {}
         self.encoding: str = cfg.get("encoding", "euc-jp")
         self.masters: dict[str, dict] = cfg["masters"]
+        # パス解析結果のキャッシュ（単純形は _Path、非対応は None）
+        self._cache: dict[str, _Path | None] = {}
 
     def profiles_for(self, master: str) -> dict[str, dict]:
         """そのマスタの世代別プロファイル。
@@ -152,12 +266,31 @@ class SeiriIsoParser:
 
     # -- 取り出しヘルパ --------------------------------------------------
 
+    def _compiled(self, path: str) -> _Path | None:
+        """パスを1度だけ解析してキャッシュする。単純形でなければ None。"""
+        if path in self._cache:
+            return self._cache[path]
+        p = _Path(path, self.ns)
+        self._cache[path] = p if p.supported else None
+        return self._cache[path]
+
     def _xp(self, node, path: str) -> list[str]:
+        """パスの値を取る。単純形は直接走査、それ以外は lxml の XPath。"""
+        fast = self._compiled(path)
+        if fast is not None:
+            return fast.values(node)
         try:
             res = node.xpath(path, namespaces=self.ns)
         except etree.XPathEvalError as e:
             raise ValueError(f"field_map のXPathが不正です: {path} ({e})") from None
         return [str(r).strip() for r in res if str(r).strip()]
+
+    def _elems(self, node, path: str) -> list:
+        """コンテナ要素を取る（出願人・IPCなどの繰り返し）。"""
+        fast = self._compiled(path)
+        if fast is not None:
+            return fast.elements(node)
+        return node.xpath(path, namespaces=self.ns)
 
     def _first(self, node, path: str) -> str | None:
         vals = self._xp(node, path)
@@ -168,7 +301,7 @@ class SeiriIsoParser:
         if not spec:
             return []
         out: list[dict[str, str]] = []
-        for i, el in enumerate(base.xpath(spec["container"], namespaces=self.ns), 1):
+        for i, el in enumerate(self._elems(base, spec["container"]), 1):
             row = {"seq": str(i)}
             for key in ("name", "id"):
                 if key in spec:
@@ -190,7 +323,7 @@ class SeiriIsoParser:
         out: list[tuple[str, str, bool]] = []
         for cont in spec.get("containers", []):
             kind = cont.get("kind", "")
-            for el in base.xpath(cont["path"], namespaces=self.ns):
+            for el in self._elems(base, cont["path"]):
                 code = "".join(
                     (self._first(el, f"{part}/text()") or "") for part in spec["parts"]
                 )
@@ -264,7 +397,7 @@ class SeiriIsoParser:
             matched += 1
             base = elem
             if base_path not in (".", ""):
-                found = elem.xpath(base_path, namespaces=self.ns)
+                found = self._elems(elem, base_path)
                 if not found:
                     self._release(elem)
                     continue
@@ -307,7 +440,7 @@ class SeiriIsoParser:
         if not spec:
             return []
         out: list[dict[str, str]] = []
-        for el in base.xpath(spec["container"], namespaces=self.ns):
+        for el in self._elems(base, spec["container"]):
             row = {
                 "country": self._first(el, spec["country"]) or "",
                 "number": self._first(el, spec["number"]) or "",
