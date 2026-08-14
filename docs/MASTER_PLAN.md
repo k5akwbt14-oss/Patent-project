@@ -217,9 +217,15 @@ D:全体のファイル一覧と、全1,135イメージの収録マスタを確�
       いまは `None` を返してDuckDB経路を無効化し、Polars集計に倒している
 
 ### P2. 入力リーダー
-- **ISO直読みリーダー（実装済み: `src/patentpipe/iso_reader.py`）**。3段フォールバックで全1,135本が読める
-- tar.gz 直読み／必要な7本だけ `E:\patent-master\staging\` へ一時展開
-- どちらも取込台帳（manifest）で二重取込を防ぐ
+- [x] **ISO直読み**（`src/patentpipe/iso_reader.py`）。3段フォールバックで全1,135本が読める
+- [x] **tar.gz直読み**（`src/patentpipe/tar_reader.py`）。
+      展開すると175GBあるので既定はストリーム直読み。必要な分だけ `staging/` へ出す道も用意。
+      **gzはシークできない**ので、複数ファイルは必ず1回の通しで拾う（`iter_selected`）。
+      メンバーを引くたびに先頭から解凍し直すのを防ぐため、その使い方を層で強制している。
+      実データ確認: `03.tar.gz` の申請人マスタ 1,544,185行を4.2秒で読了（集計値と一致）
+- [x] 取込台帳（manifest）は `extract.py` の既存実装を流用（`ingested_manifest.json`）
+- [ ] **整理標準化パーサのISO対応**。現行 `parsers/seiri_hyojunka.py` はディスク上のファイルを
+      glob する前提で、ISOを読めない。2プロファイル対応と併せて書き直す（→P3の前提）
 
 ### P3. 小規模実データで検証
 1年分（イメージ数本＋TSV）だけを通し、`field_map.yaml` を実データに合わせる。
