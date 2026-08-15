@@ -184,6 +184,10 @@ class SeiriRecord:
     citations: list[dict[str, str]] = field(default_factory=list)
     # Fターム（searchm）。テーマコード+タームを連結した形
     fterms: list[str] = field(default_factory=list)
+    # ★明示的に対応付けた以外の**全項目**（パス → 値）。
+    #   1つずつ列挙すると書き忘れても気づけないので、
+    #   「拾い残しをゼロにする」ことを構造で担保する
+    extras: dict[str, str] = field(default_factory=dict)
     profile: str = ""
     master: str = ""
     source: str = ""     # ISO内のパス
@@ -311,11 +315,43 @@ class SeiriIsoParser:
         out: list[dict[str, str]] = []
         for i, el in enumerate(self._elems(base, spec["container"]), 1):
             row = {"seq": str(i)}
-            for key in ("name", "id"):
+            for key in ("name", "id", "address"):
                 if key in spec:
                     val = self._first(el, spec[key])
                     if val:
                         row[key] = val
+            # ★コンテナ配下の残り（都道府県・請求人種別・代理人の人数など）も
+            #   まとめて拾う。列挙方式だと世代差のたびに取りこぼす。
+            #   XML期は address/text のように**入れ子**になるのでたどる
+            stack = [(el, "")]
+            while stack:
+                node, prefix = stack.pop()
+                for child in node:
+                    q = etree.QName(child)
+                    nm = (f"jp:{q.localname}" if q.namespace == self._JP_NS
+                          else q.localname)
+                    path = f"{prefix}{nm}"
+                    if len(child):
+                        stack.append((child, path + "/"))
+                        continue
+                    text = (child.text or "").strip()
+                    if text and path not in row:
+                        row[f"attr:{path}"] = text
+            # ★XML期はコンテナが `applicant/addressbook[@lang='ja']` なので、
+            #   都道府県・請求人種別のような **addressbook の兄弟**（＝親の子）が
+            #   コンテナ配下の走査から漏れる。親側も1段だけ拾う
+            parent = el.getparent()
+            if parent is not None:
+                for sib in parent:
+                    if sib is el or len(sib):
+                        continue
+                    q2 = etree.QName(sib)
+                    nm = (f"jp:{q2.localname}" if q2.namespace == self._JP_NS
+                          else q2.localname)
+                    text = (sib.text or "").strip()
+                    key = f"attr:^{nm}"      # ^ は「親側の要素」の目印
+                    if text and key not in row:
+                        row[key] = text
             if row.get("name") or row.get("id"):
                 out.append(row)
         return out
@@ -431,6 +467,7 @@ class SeiriIsoParser:
                 rec.designated_states = self._xp(base, pcfg["designated_states"])
             rec.citations = self._citations(base, pcfg.get("citations"))
             rec.fterms = self._fterms(base, pcfg.get("fterm"))
+            rec.extras = self._extras(base, pcfg)
             if "ipc" in pcfg:
                 rec.ipc = self._ipc(base, pcfg["ipc"])
 
@@ -464,11 +501,65 @@ class SeiriIsoParser:
                 date_s = self._first(el, spec["date"])
                 if not code and not date_s:
                     continue
+                # ★コンテナ配下の子要素を**全部**拾う。
+                #   専用列(code/date)以外を列挙で書くと、世代差や仕様変更のたびに
+                #   取りこぼす。まとめて持っておき、常用するものだけ後から昇格させる
+                attrs: dict[str, str] = {}
+                for child in el:
+                    name = etree.QName(child).localname
+                    text = (child.text or "").strip()
+                    if text and name not in attrs:
+                        attrs[name] = text
                 out.append({
                     "direction": spec["direction"],
                     "code": code or "",
                     "date": date_s or "",
+                    "attributes": attrs,
                 })
+        return out
+
+    _JP_NS = "http://www.jpo.go.jp"
+
+    # 専用の取り出しがあるコンテナ。extras では二重に拾わない
+    _CONSUMED_PREFIXES = (
+        "intermediate-in-examination-info",   # → progress_events
+        "applicant-or-attorney-info",         # → applicants / agents
+        "applicants-agents-article",
+        "inventor-or-creator-info", "inventors",
+        "IPC-info", "IPC-for-search-info",    # → classifications
+        "F-term-info",
+        "cited-remain-data-info",             # → citations
+        "holder-of-right-or-attorney-info",   # → right_persons
+    )
+
+    def _extras(self, base, pcfg: dict) -> dict[str, str]:
+        """明示マッピング以外の葉要素を、パスをキーにして全部拾う。
+
+        ★これが「項目の取りこぼしゼロ」の担保。
+          115項目を1行ずつ書く方式だと、書き忘れても静かに欠けるだけで気づけない。
+          専用の取り出しがあるコンテナ配下は二重に拾わないよう除外する。
+        """
+        mapped = {p.replace("/text()", "").split("[")[0]
+                  for p in pcfg.get("fields", {}).values()}
+        out: dict[str, str] = {}
+        stack = [(base, "")]
+        while stack:
+            node, prefix = stack.pop()
+            for child in node:
+                q = etree.QName(child)
+                # ★実データと同じ表記でパスを作る（XML期は jp: が付く要素がある）。
+                #   localname だけにすると、どのパスを拾えたのか照合できない
+                name = (f"jp:{q.localname}" if q.namespace == self._JP_NS
+                        else q.localname)
+                path = f"{prefix}{name}"
+                if any(seg in path for seg in self._CONSUMED_PREFIXES):
+                    continue
+                if len(child):
+                    stack.append((child, path + "/"))
+                    continue
+                text = (child.text or "").strip()
+                if text and path not in mapped and path not in out:
+                    out[path] = text
         return out
 
     def _citations(self, base, spec: dict | None) -> list[dict[str, str]]:

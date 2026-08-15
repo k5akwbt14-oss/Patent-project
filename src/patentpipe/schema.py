@@ -165,6 +165,13 @@ APPLICATIONS = Table(
         Column("request_for_examination_number", pl.Utf8,
                "審査請求番号。出願→審査請求のラグは出願戦略の指標になる"),
         Column("examiner_code", pl.Utf8, "審査官コード（内部処理限定。公開しない）"),
+        # ★明示的に列にしていない残りの項目を**全部**持つ。
+        #   列挙方式だと書き忘れても静かに欠けるだけで気づけないため、
+        #   「拾い残しゼロ」を構造で担保する。分析で常用するものは列へ昇格させる
+        Column("attributes", pl.Struct([
+            pl.Field("keys", pl.List(pl.Utf8)),
+            pl.Field("values", pl.List(pl.Utf8)),
+        ]), "明示マッピング以外の全項目（パス→値）"),
         Column("designated_states", pl.List(pl.Utf8),
                "PCT指定国。★`docs/DATA_WISHLIST.md` が「本当に無い」と書いていたが"
                "実際は収録されている（実測 SGML 0.44/件 / XML 0.95/件）"),
@@ -283,8 +290,16 @@ PROGRESS_EVENTS = Table(
         _APPNUM, _APPYEAR, _LAW,
         Column("event_date", pl.Date, "日付"),
         Column("event_code", pl.Utf8, "中間コード"),
-        Column("direction", pl.Utf8, "受付 accept / 発送 dispatch"),
+        Column("direction", pl.Utf8, "受付 accept / 発送 dispatch / 国内 domestic"),
         Column("document_number", pl.Utf8, "書類番号"),
+        # ★イベントに付随する残りの属性を**まとめて**持つ。
+        #   1つずつ列にすると、仕様変更や世代差のたびに取りこぼす。
+        #   コンテナ配下の子要素を全部拾って (要素名 → 値) で入れる。
+        #   分析で常用するものは上の専用列に昇格させる方針
+        Column("attributes", pl.Struct([
+            pl.Field("keys", pl.List(pl.Utf8)),
+            pl.Field("values", pl.List(pl.Utf8)),
+        ]), "その他の属性（手数料額・方式チェックフラグ・起案日・対応番号など）"),
         _SRC, _INGESTED,
     ),
     primary_key=("law_cd", "application_number", "event_date", "event_code", "direction"),

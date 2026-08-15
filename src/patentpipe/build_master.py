@@ -157,6 +157,8 @@ def seiri_to_rows(rec: SeiriRecord, image_date: str, image: str) -> dict[str, li
             "request_for_examination_number": rec.fields.get("request_for_examination_number"),
             "examiner_code": rec.fields.get("examiner_code"),
             "designated_states": rec.designated_states or None,
+            "attributes": {"keys": list(rec.extras),
+                           "values": list(rec.extras.values())},
             "profile": rec.profile,
             "source": src,
         })
@@ -176,7 +178,7 @@ def seiri_to_rows(rec: SeiriRecord, image_date: str, image: str) -> dict[str, li
         for i, a in enumerate(rec.inventors, 1):
             add("inventors", {
                 **common, "seq": i,
-                "inventor_name": a.get("name"), "inventor_addr": None,
+                "inventor_name": a.get("name"), "inventor_addr": a.get("address"),
                 "profile": rec.profile, "source": src,
             })
         # 経過情報。同じ (日付, コード, 方向) が重複しうるので、ここで一意にしておく
@@ -188,12 +190,15 @@ def seiri_to_rows(rec: SeiriRecord, image_date: str, image: str) -> dict[str, li
             if key in seen_events:
                 continue
             seen_events.add(key)
+            attrs = ev.get("attributes") or {}
             add("progress_events", {
                 **common,
                 "event_date": d,
                 "event_code": ev.get("code"),
                 "direction": ev.get("direction"),
                 "document_number": None,
+                # 列挙せずに丸ごと持つ（keys/values の2配列。Parquetでよく縮む）
+                "attributes": {"keys": list(attrs), "values": list(attrs.values())},
                 "source": src,
             })
         for i, p in enumerate(rec.priorities, 1):

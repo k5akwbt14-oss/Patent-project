@@ -171,6 +171,7 @@ seiri_hyojunka:
           inventors:
             container: "inventor-or-creator-info/inventor-or-creator"
             name: "name/text()"
+            address: "address/text()"
           # ★経過情報。1レコードあたり約26件と最も量が多く、
           #   拒絶理由通知の回数・審査請求からの応答速度・手数料などが取れる。
           #   schema の progress_events テーブルはこれで埋まる
@@ -259,6 +260,7 @@ seiri_hyojunka:
           inventors:
             container: "inventors/inventor/addressbook"
             name: "name/text()"
+            address: "address/text/text()"
           # ★XML期は要素名に m- が付く（m-intermediate-code / m-receipt-date …）。
           #   SGML期と同じ名前で書くと1件も取れない
           events:

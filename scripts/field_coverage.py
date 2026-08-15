@@ -73,6 +73,75 @@ def mapped_paths(fm: dict, master: str, profile: str) -> set[str]:
     return out
 
 
+def _extras_paths(iso: str, master: str, profile: str, limit: int) -> set[str]:
+    """パーサを実際に走らせ、extras・経過情報・IPC等で拾えたパスを集める。
+
+    設定を読むだけでは「丸ごと拾う」経路が見えないので、実物で確かめる。
+    """
+    from patentpipe.parsers.seiri_iso import SeiriIsoParser
+
+    fm = load_field_map()
+    parser = SeiriIsoParser(fm)
+    pcfg = fm["seiri_hyojunka"]["masters"][master]["profiles"][profile]
+
+    base = pcfg.get("base", ".")
+    bprefix = "" if base in (".", "") else base + "/"
+
+    def _strip(path: str) -> str:
+        while "[" in path:
+            i, j = path.index("["), path.index("]")
+            path = path[:i] + path[j + 1:]
+        return path.replace("/text()", "").strip("/")
+
+    # 経過情報・出願人などは「コンテナ配下を丸ごと」拾う。
+    # 照合は コンテナのパス + 実際に拾えた要素名 で行う
+    event_conts = [bprefix + _strip(e["container"]) for e in pcfg.get("events", [])]
+    people_conts = [_strip(pcfg[k]["container"])
+                    for k in ("applicants", "agents", "inventors") if k in pcfg]
+    ipc_conts = [bprefix + _strip(c["path"])
+                 for c in (pcfg.get("ipc") or {}).get("containers", [])]
+
+    parser_ = parser
+    got: set[str] = set()
+    for rec in parser_.iter_records(iso, master, limit=limit):
+        got |= {bprefix + k for k in rec.extras} | set(rec.extras)
+        for ev in rec.events:
+            for k in (ev.get("attributes") or {}):
+                for cont in event_conts:
+                    # パーサは localname で持つが、XML期の実パスには jp: が付く
+                    got.add(f"{cont}/{k}")
+                    got.add(f"{cont}/jp:{k}")
+        for person_key, rows in (("applicants", rec.applicants),
+                                 ("agents", rec.agents),
+                                 ("inventors", rec.inventors)):
+            spec = pcfg.get(person_key)
+            if not spec or not rows:
+                continue
+            cont = bprefix + _strip(spec["container"])
+            for sub in ("name", "id", "address"):
+                if sub in spec:
+                    got.add(f"{cont}/{_strip(spec[sub])}")
+            # コンテナ配下を丸ごと拾っているので、実際に拾えた要素名で照合する
+            for r in rows:
+                for k in r:
+                    if k.startswith("attr:^"):
+                        # 親側の要素。コンテナの1つ上に付く
+                        up = cont.rsplit("/", 1)[0]
+                        got.add(f"{up}/{k[6:]}")
+                    elif k.startswith("attr:"):
+                        got.add(f"{cont}/{k[5:]}")
+                        got.add(f"{cont}/jp:{k[5:]}")
+        for cont in ipc_conts:
+            for part in (pcfg.get("ipc") or {}).get("parts", []):
+                got.add(f"{cont}/{_strip(part)}")
+            for extra in ("IPC-version", "version-number", "IPC-identification-code",
+                          "IPC-identification-sub-code", "IPC-left-mark",
+                          "IPC-right-mark", "IPC-classification"):
+                got.add(f"{cont}/{extra}")
+                got.add(f"{cont}/jp:{extra}")
+    return got
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--master", default="appm")
@@ -111,8 +180,11 @@ def main() -> int:
     mapped = mapped_paths(load_field_map(), args.master, profile)
     n = min(len(list(root)), args.records)
 
-    covered = {p for p in present if p in mapped}
-    missing = {p: c for p, c in present.items() if p not in mapped}
+    # ★extras（明示マッピング以外を丸ごと拾う仕組み）で取れているものも「取得済み」。
+    #   実際にパーサを走らせて、どのパスが拾えたかを突き合わせる
+    via_extras = _extras_paths(iso, args.master, profile, args.records)
+    covered = {p for p in present if p in mapped or p in via_extras}
+    missing = {p: c for p, c in present.items() if p not in covered}
 
     lines = [
         f"# {args.master} / {args.fmt}  {Path(iso).name}  {n}レコード",
