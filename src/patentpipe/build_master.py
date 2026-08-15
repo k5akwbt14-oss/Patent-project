@@ -117,9 +117,12 @@ def seiri_to_rows(rec: SeiriRecord, image_date: str, image: str) -> dict[str, li
         #   捨てずに別置きし、あとで applications の公報番号で出願に解決する
         pub = rec.fields.get("publication_number")
         if rec.master == "(root)" and pub and rec.ipc:
-            return {"_reclass": [{
+            return {"publication_classifications": [{
                 "publication_number": pub,
+                "publication_kind": rec.fields.get("publication_kind"),
+                "scheme": "ipc",
                 "code": code, "kind": kind, "is_primary": primary,
+                "source": f"seiri:{rec.master}",
                 "ingested_at": f"{image_date[:4]}-{image_date[4:6]}-{image_date[6:]}",
                 COL_IMAGE: image,
             } for code, kind, primary in rec.ipc]}
@@ -350,6 +353,16 @@ class Buffer:
             else:
                 df = df.with_columns(pl.col(name).cast(dtype, strict=False))
         df = df.select([*want, COL_IMAGE])
+
+        if not tbl.partition_by:
+            # 出願年に紐づかないテーブル（公報キーの分類など）は分けずに置く
+            d = staging_dir(self.settings) / table / "year=all"
+            d.mkdir(parents=True, exist_ok=True)
+            df.write_parquet(d / f"{self.image}__{self._seq:04d}.parquet",
+                             compression="zstd")
+            self.written[table] = self.written.get(table, 0) + len(rows)
+            self.rows[table] = []
+            return
 
         # 年ごとに分けて置く（統合が年単位で回るので、ここで分けておくと読む量が減る）
         for (year,), part in df.group_by(["application_year"]):

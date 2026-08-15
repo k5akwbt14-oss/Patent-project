@@ -435,6 +435,35 @@ APPEAL_PARTIES = Table(
     replace_by_application=True,
 )
 
+PUBLICATION_CLASSIFICATIONS = Table(
+    name="publication_classifications",
+    grain="1公報 × 1分類",
+    doc=(
+        "公報番号でキーされた分類（IPC第8版への遡及再分類）。"
+        "★出願番号を持たないので `classifications` には入れられない。"
+        "無理に出願へ解決しようとすると失敗する: 実測では1924〜1926年の公報が並び、"
+        "その時代の出願レコードはマスターに存在しない（整理標準化は2001年以降の"
+        "イメージが古い出願を含む形なので、戦前の公報までは覆わない）。"
+        "**公報キーのまま保持し、分析時に出願と突き合わせる**のが正しい扱い。"
+    ),
+    columns=(
+        Column("publication_number", pl.Utf8, "公報番号"),
+        Column("publication_kind", pl.Utf8, "公報種別（B=公告 / C=特許公報 など）"),
+        Column("scheme", pl.Utf8, "分類体系（ipc）"),
+        Column("code", pl.Utf8, "分類コード"),
+        Column("kind", pl.Utf8, "収録箇所（reclassified）"),
+        Column("is_primary", pl.Boolean, "筆頭分類か（AFI=筆頭 / ALI=付加）"),
+        _SRC, _INGESTED,
+    ),
+    primary_key=("publication_number", "scheme", "code"),
+    partition_by=(),          # 出願年に紐づかない
+    law_scoped=False,
+    coverage=(
+        Coverage(S_SEIRI_IPCM, "2005-12", "2007-03",
+                 "遡及一括BIN 6本（データがISOルート直下）"),
+    ),
+)
+
 INVENTORS = Table(
     name="inventors",
     grain="1出願 × 1発明者",
@@ -528,6 +557,7 @@ TABLES: tuple[Table, ...] = (
     APPLICATIONS, APPLICANTS, APPLICANT_MASTER, AGENTS, CLASSIFICATIONS,
     PROGRESS_EVENTS, RIGHT_PERSONS, TRANSFERS, CITATIONS, APPEALS,
     INVENTORS, PRIORITIES, FULLTEXT, HOUJIN, APPEAL_PARTIES,
+    PUBLICATION_CLASSIFICATIONS,
 )
 
 BY_NAME: dict[str, Table] = {t.name: t for t in TABLES}
