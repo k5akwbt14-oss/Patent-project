@@ -14,6 +14,16 @@
 ## 大きいファイルの扱い
 `01/upd_pmab_gr_appl_case_biblog.tsv` は3.7億行・展開30GB。
 全部をメモリに載せないよう、**バッチで読んで断片へ流す**（build_master と同じ二段構え）。
+
+## `upd_pmab_gr_appl_case_biblog.tsv` は逐次グループ化では書けない
+同一出願の行は**連続しない**（実測: 出願の8.71%が分断、最大2,260,636行の間隔）。
+「app_num が変わったら確定して吐く」は分断された出願を取りこぼす。
+そこで `docs/STANDARD_DATA_DESIGN.md` の二段構えを実装している:
+
+    第1段 `_route_articles`  解凍1回。行を article_id で振り分けて記事別Parquetへ
+    第2段 `_stage_*`         SSD上の Parquet を polars で結合し staging 断片へ
+
+第2段の入力は圧縮済みのcolumnarなので、分断された行も結合で自然に合流する。
 """
 from __future__ import annotations
 
@@ -278,6 +288,499 @@ def _write_applications(settings: Settings, lf: pl.LazyFrame) -> int:
     return n
 
 
+# ---------------------------------------------------------------------------
+# 出願人発書誌・繰返（377,038,283行 / 展開30.5GB）— 二段構えの取り込み
+# ---------------------------------------------------------------------------
+# 実測の根拠は `data/inventory/pmab_gr_structure_report.md`、設計は
+# `docs/STANDARD_DATA_DESIGN.md`。ここで実装しているのは:
+#
+#   第1段 `_route_articles`  解凍1回。article_id で振り分けて記事別Parquetへ。
+#                            バッチごとに書いて捨てるので、記事を丸ごと抱えない
+#   第2段 `_stage_people` ほか  SSD上のParquetを結合し、staging断片（年パーティション）へ
+#
+# ★ピークメモリの見積り（ノブは PART_ROWS / CHUNK_PARTS。実機15.4GB・想定上限4GB）
+#   第1段: 記事バッファ 6本 × PART_ROWS(25万) × 最大7列のPython文字列
+#          ≒ 25万×7×60B ≒ 100MB/記事 → 最悪同時に全記事が満杯で約0.6GB。
+#          書き出し時のDataFrame（1記事ぶんの複製）を足して**ピーク約0.8GB**。
+#          読みは `iter_rows`（1行ずつ）。`iter_batches` を使うと55列のdictを
+#          20万個抱えることになり、それだけで1GBを超えるのでここでは使わない
+#   第2段: aa を CHUNK_PARTS(8) × PART_ROWS = 200万行ずつ処理する。
+#          Arrowで7列 ≒ 0.3GB、結合の中間と出力で ×3 ≒ 1GB。
+#          常駐するのは ae の氏名表（住所は載せない。約700万行 ≒ 0.4GB）と
+#          applicant_master の (id, 名称) 2列（154万行 ≒ 0.15GB）だけ。
+#          **ピーク約2GB**。ae と 03 を毎チャンク結合し直すのは、
+#          分断された出願でも取りこぼさないため（片側を全部持つのが前提）
+
+BIBLOG = ("01.tar.gz", "01/upd_pmab_gr_appl_case_biblog.tsv")
+
+# ★実列が無い記事。キー4列＋共通カウンタ2列以外すべて空（実測）。
+#   振り分けの時点で捨てる。これで読む行の13.5%が消える
+SKIP_ARTICLES = frozenset({"at", "ga"})
+
+# 全記事に共通で残すキー。`repeat_num` は記事内の連番＝そのまま seq に使える
+KEY_COLUMNS = ("law_cd", "app_num", "repeat_num")
+
+# 記事別に残す列。ここに無い記事（ct/an/ip/nl/dp/li/ti）は今回の対象外なので読み捨てる。
+# ★`ip`（国内優先権）は priorities に入れられる素材だが、今回の指示範囲外。
+#   足すときはここに1行足して `_stage_priorities` を分岐させるだけで済む
+ARTICLE_COLUMNS: dict[str, tuple[str, ...]] = {
+    "aa": ("abaa_appl_atty_class", "abaa_appl_atty_id",
+           "abaa_rep_appl_id", "abaa_crrspnd_num"),
+    "ae": ("abae_crrspnd_num", "abae_appl_atty_name", "abae_appl_atty_addr"),
+    "ii": ("abii_inventor_name", "abii_inventor_addr"),
+    "pp": ("abpp_pri_cntry_cd", "abpp_pri_app_num", "abpp_pri_claim_dt"),
+    "ds": ("abds_design_state_cd",),
+    "na": ("abna_newapp_app_num", "abna_newapp_app_typ", "abna_newapp_law_cd"),
+}
+
+# 住所欄には「（省略）」というリテラルが入る（実測。特に古い出願）。
+# そのまま入れると「（省略）に住む発明者」が大量に出来るので null にする
+OMITTED_LITERAL = "（省略）"
+ADDRESS_COLUMNS = frozenset({"abii_inventor_addr", "abae_appl_atty_addr"})
+
+# 識別番号の「不明」を表す特記値（コード表01520）。null と同じ扱いにする
+UNKNOWN_APPLICANT_ID = "FFFFFFFFF"
+
+# 対応番号 '0000' は「対応する ae 行なし」。結合キーにすると別人と当たるので null 化
+NO_CRRSPND = "0000"
+
+# 記事別Parquetの1ファイルあたり行数（第1段のメモリのノブ）
+PART_ROWS = 250_000
+# 第2段で一度に結合する記事Parquetの本数（第2段のメモリのノブ）
+CHUNK_PARTS = 8
+# 進捗表示の間隔（行）
+PROGRESS_EVERY = 5_000_000
+
+# 出所とテーブル。staging の断片名は `std_gr__<year>__<連番>.parquet`
+SOURCE = "std:01"
+STAGE_PREFIX = "std_gr__"
+BIBLOG_TABLES = ("applicants", "agents", "inventors", "priorities")
+
+
+def std_root(settings: Settings) -> Path:
+    """記事別Parquetの置き場（第1段の出力＝第2段の入力）。"""
+    return staging_dir(settings) / "_std"
+
+
+class _ArticleRouter:
+    """行を article_id で振り分け、記事別Parquetへ書き出す。
+
+    **列指向で貯める**（`{列: [値, ...]}`）。行dictのリストで持つと
+    dict1個あたり数百バイトの管理領域が乗り、25万行×6記事で軽くGB級になる。
+    """
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.columns = {a: (*KEY_COLUMNS, *extra) for a, extra in ARTICLE_COLUMNS.items()}
+        self.buf: dict[str, dict[str, list]] = {
+            a: {c: [] for c in cols} for a, cols in self.columns.items()
+        }
+        self.written: dict[str, int] = {a: 0 for a in self.columns}
+        self.parts: dict[str, int] = {a: 0 for a in self.columns}
+
+    def add(self, article: str, row: dict[str, str], app: str, law: str) -> None:
+        buf = self.buf[article]
+        buf["law_cd"].append(law)
+        buf["app_num"].append(app)
+        buf["repeat_num"].append(_blank_to_none(row.get("repeat_num")))
+        for col in ARTICLE_COLUMNS[article]:
+            v = _blank_to_none(row.get(col))
+            if v is not None and col in ADDRESS_COLUMNS and v == OMITTED_LITERAL:
+                v = None
+            buf[col].append(v)
+        if len(buf["app_num"]) >= PART_ROWS:
+            self.flush(article)
+
+    def flush(self, article: str) -> None:
+        buf = self.buf[article]
+        n = len(buf["app_num"])
+        if not n:
+            return
+        # ★全列を Utf8 で固定する。推論に任せると「全部 null の列」が Null 型になり、
+        #   第2段で scan_parquet したときに断片ごとの型が食い違って結合が落ちる
+        df = pl.DataFrame(buf, schema={c: pl.Utf8 for c in self.columns[article]})
+        d = self.root / article
+        d.mkdir(parents=True, exist_ok=True)
+        self.parts[article] += 1
+        df.write_parquet(d / f"{self.parts[article]:05d}.parquet", compression="zstd")
+        self.written[article] += n
+        self.buf[article] = {c: [] for c in self.columns[article]}
+
+    def close(self) -> dict[str, int]:
+        for article in list(self.buf):
+            self.flush(article)
+        return {a: n for a, n in self.written.items() if n}
+
+
+def _route_articles(settings: Settings, arc: Path, member: str) -> dict[str, int]:
+    """第1段。解凍1回で全行を舐め、記事別Parquetへ振り分ける。
+
+    ここでは**名前解決も出願単位のグループ化もしない**。
+    同一出願の行が連続しない以上、この段でまとめようとすると必ず取りこぼす。
+    """
+    root = std_root(settings)
+    # 前回の中途半端な振り分けを残さない（残すと第2段が古い断片ごと結合してしまう）
+    shutil.rmtree(root, ignore_errors=True)
+    router = _ArticleRouter(root)
+
+    seen = skipped = dropped = 0
+    t0 = time.time()
+    with tr.open_member(arc, member) as fh:
+        for row in tr.iter_rows(fh):
+            seen += 1
+            # ★進捗は「読んだ行」で出す。採用行の側で数えると、
+            #   捨てる記事が続く区間で進捗が止まって見える
+            if seen % PROGRESS_EVERY == 0:
+                el = time.time() - t0
+                print(f"    {seen:,} 行  {el / 60:,.1f}分  "
+                      f"{seen / max(el, 1e-9) / 1000:,.0f}k行/s", flush=True)
+            article = (row.get("article_id") or "").strip()
+            if article in SKIP_ARTICLES:
+                skipped += 1
+                continue
+            if article not in ARTICLE_COLUMNS:
+                continue
+            app = _blank_to_none(row.get("app_num"))
+            # ★law_cd を既定値で埋めない。実用新案を "1" として入れると
+            #   主キーが当たって本物の特許を上書きする（build_master と同じ轍）
+            law = _blank_to_none(row.get("law_cd"))
+            if not app or not law:
+                dropped += 1
+                continue
+            router.add(article, row, app, law)
+
+    written = router.close()
+    print(f"    読了 {seen:,} 行 / 採用 {sum(written.values()):,} 行 "
+          f"（at・ga {skipped:,} 除外 / キー欠け {dropped:,} 除外）"
+          f"  {(time.time() - t0) / 60:,.1f}分", flush=True)
+    for a, n in sorted(written.items()):
+        print(f"      {a}: {n:,} 行 / {router.parts[a]} ファイル", flush=True)
+    return written
+
+
+# --- 第2段: SSD上のParquetを結合して staging へ -----------------------------
+
+def _article_files(root: Path, article: str) -> list[Path]:
+    d = root / article
+    return sorted(d.glob("*.parquet")) if d.is_dir() else []
+
+
+def _chunks(files: list[Path], size: int) -> Iterator[list[Path]]:
+    for i in range(0, len(files), size):
+        yield files[i:i + size]
+
+
+def _year_expr(col: str = "application_number") -> pl.Expr:
+    """出願番号(YYYY+6桁)から出願年。`build_master._year_from_app_number` のベクトル版。
+
+    3.7億行を `map_elements` で回すとPython呼び出しだけで数分かかるので式で書く。
+    **意味は本家と一致させること**（`test_build_standard` が両者を突き合わせている）。
+    """
+    from .build_master import YEAR_MAX, YEAR_MIN
+
+    s = pl.col(col).str.strip_chars()
+    y = (pl.when(s.str.contains(r"^\d{10}$"))
+           .then(s.str.slice(0, 4).cast(pl.Int32, strict=False))
+           .otherwise(None))
+    return (pl.when((y >= YEAR_MIN) & (y <= YEAR_MAX))
+              .then(y).otherwise(None)
+              .cast(pl.Int32).alias("application_year"))
+
+
+def _std_columns() -> list[pl.Expr]:
+    """全テーブル共通で刻む出所。`ingested_at` は統合の勝ち負けを決める鍵。"""
+    return [
+        pl.lit("tsv").alias("profile"),
+        pl.lit(SOURCE).alias("source"),
+        pl.lit(SNAPSHOT_DATE).alias("ingested_at"),
+        pl.lit("std").alias(COL_IMAGE),
+    ]
+
+
+def _conform(df: pl.DataFrame, table: str) -> pl.DataFrame:
+    """スキーマ定義の列名・順序・型に合わせる（内部列 `_image` は残す）。"""
+    want = {c.name: c.dtype for c in sch.get(table).columns}
+    for col, dtype in want.items():
+        if col not in df.columns:
+            df = df.with_columns(pl.lit(None, dtype=dtype).alias(col))
+        else:
+            df = df.with_columns(pl.col(col).cast(dtype, strict=False))
+    return df.select([*want, COL_IMAGE])
+
+
+def _stage(settings: Settings, table: str, df: pl.DataFrame, seq: int) -> int:
+    """staging の断片として書く。`merge_table_year` が読む形と同じ。
+
+    1チャンクぶんずつ書くので、同じ年に複数ファイルが並ぶ（統合側は `*.parquet` を
+    まとめて読むので問題ない）。名前に連番を入れるのは上書きで消し合わないため。
+    """
+    if df.is_empty():
+        return 0
+    df = _conform(df, table)
+    n = 0
+    for (year,), part in df.group_by(["application_year"]):
+        y = "unknown" if year is None else str(year)
+        d = staging_dir(settings) / table / f"year={y}"
+        d.mkdir(parents=True, exist_ok=True)
+        part.write_parquet(d / f"{STAGE_PREFIX}{y}__{seq:04d}.parquet",
+                           compression="zstd")
+        n += part.height
+    return n
+
+
+def _clear_stale_fragments(settings: Settings) -> None:
+    """前回の断片を消す。チャンクの切れ目が変わると連番が食い違い、
+    古い断片が生き残って**同じ行が二重に統合される**。"""
+    for table in BIBLOG_TABLES:
+        d = staging_dir(settings) / table
+        if d.exists():
+            for f in d.rglob(f"{STAGE_PREFIX}*.parquet"):
+                f.unlink(missing_ok=True)
+
+
+def _applicant_names(settings: Settings) -> pl.DataFrame:
+    """申請人登録マスタ(03)の (識別番号, 名称)。**名前の主経路**（aa行の93-97%）。"""
+    p = sch.table_dir(settings.ssd_work, "applicant_master") / "data.parquet"
+    if not p.exists():
+        raise FileNotFoundError(
+            f"applicant_master が無い: {p}。"
+            "出願人名の9割以上はこの台帳からしか引けないので、"
+            "先に `build_applicant_master`（03.tar.gz）を通すこと"
+        )
+    return (pl.read_parquet(p, columns=["applicant_id", "applicant_name"])
+              .drop_nulls("applicant_id")
+              .unique(subset=["applicant_id"], keep="last"))
+
+
+def _ae_names(root: Path) -> pl.DataFrame:
+    """`ae` 記事の氏名を (law_cd, app_num, crrspnd_num) で引ける形にする。
+
+    ★突合キーに出願番号を必ず含める。`crrspnd_num` は**出願内の連番**なので、
+      '0001' は全出願に存在する。番号だけで結ぶと他人の名前が付く。
+    住所は載せない（applicants/agents に住所列が無いうえ、常駐ぶんが倍になる）。
+    """
+    schema = {"law_cd": pl.Utf8, "app_num": pl.Utf8,
+              "crrspnd_num": pl.Utf8, "ae_name": pl.Utf8}
+    files = _article_files(root, "ae")
+    if not files:
+        return pl.DataFrame(schema=schema)
+    lf = (pl.scan_parquet(files)
+            .select(pl.col("law_cd"), pl.col("app_num"),
+                    pl.col("abae_crrspnd_num").alias("crrspnd_num"),
+                    pl.col("abae_appl_atty_name").alias("ae_name"),
+                    pl.col("repeat_num"))
+            .filter(pl.col("crrspnd_num").is_not_null()))
+    # 同じ対応番号の ae が複数あっても行を増やさない（増えると出願人が水増しされる）。
+    # 順序が実行ごとに変わらないよう repeat_num で決める
+    return (lf.group_by(["law_cd", "app_num", "crrspnd_num"])
+              .agg(pl.col("ae_name")
+                     .sort_by(pl.col("repeat_num").cast(pl.Int32, strict=False))
+                     .first())
+              .collect())
+
+
+def _stage_people(settings: Settings, root: Path) -> dict[str, int]:
+    """`aa` 記事 → applicants / agents。名前は 03マスタ ⟕ ae で解決する。"""
+    files = _article_files(root, "aa")
+    if not files:
+        return {}
+    ae = _ae_names(root)
+    names = _applicant_names(settings)
+    out = {"applicants": 0, "agents": 0}
+    done = other_class = 0
+
+    for seq, chunk in enumerate(_chunks(files, CHUNK_PARTS), 1):
+        df = pl.read_parquet(chunk).with_columns(
+            # 'FFFFFFFFF' は「ID不明」の特記値。null と同じに倒す（名前は引けない）
+            pl.when(pl.col("abaa_appl_atty_id") == UNKNOWN_APPLICANT_ID)
+              .then(None).otherwise(pl.col("abaa_appl_atty_id")).alias("person_id"),
+            pl.when(pl.col("abaa_crrspnd_num") == NO_CRRSPND)
+              .then(None).otherwise(pl.col("abaa_crrspnd_num")).alias("crrspnd_num"),
+        )
+        # left join の結合キーが null の行は当たらない（polars 既定）。
+        # 対応番号なし＝ae参照なし、識別番号なし＝台帳参照なし、が自然に表現される
+        df = (df.join(ae, on=["law_cd", "app_num", "crrspnd_num"], how="left")
+                .join(names, left_on="person_id", right_on="applicant_id", how="left"))
+        df = df.with_columns(
+            # 識別番号があれば台帳の名称、無ければ ae 行の氏名
+            pl.coalesce([pl.col("applicant_name"), pl.col("ae_name")]).alias("person_name"),
+            pl.col("app_num").alias("application_number"),
+            pl.col("repeat_num").cast(pl.Int32, strict=False).alias("seq"),
+        ).with_columns(_year_expr(), *_std_columns())
+
+        appl = df.filter(pl.col("abaa_appl_atty_class") == "1").with_columns(
+            pl.col("person_id").alias("applicant_id"),
+            pl.col("person_name").alias("applicant_name"),
+            # `abaa_rep_appl_id` はコード表 01610「代表出願人識別」(C1)。
+            # 0=代表出願人以外 / 1=代表出願人。ID ではなくフラグなので '1' だけを見る
+            #（実測サンプル400万行は全行 '0' ＝ 単独出願が大半、と読める）
+            (pl.col("abaa_rep_appl_id") == "1").alias("is_representative"),
+        )
+        agent = df.filter(pl.col("abaa_appl_atty_class") == "2").with_columns(
+            pl.col("person_id").alias("agent_id"),
+            pl.col("person_name").alias("agent_name"),
+        )
+        out["applicants"] += _stage(settings, "applicants", appl, seq)
+        out["agents"] += _stage(settings, "agents", agent, seq)
+        # 出願人でも代理人でもない行（class が空など）。実測では4百万行中5行だが、
+        # 黙って消すと「どちらのテーブルにも居ない人」が何人居るのか分からなくなる
+        other_class += df.height - appl.height - agent.height
+        done += len(chunk)
+        print(f"    aa {done}/{len(files)} ファイル  出願人 {out['applicants']:,} / "
+              f"代理人 {out['agents']:,}", flush=True)
+    if other_class:
+        print(f"    ※ 出願人・代理人のどちらでもない aa 行: {other_class:,}", flush=True)
+    return out
+
+
+def _stage_inventors(settings: Settings, root: Path) -> int:
+    files = _article_files(root, "ii")
+    total = 0
+    for seq, chunk in enumerate(_chunks(files, CHUNK_PARTS), 1):
+        df = pl.read_parquet(chunk).with_columns(
+            pl.col("app_num").alias("application_number"),
+            pl.col("repeat_num").cast(pl.Int32, strict=False).alias("seq"),
+            pl.col("abii_inventor_name").alias("inventor_name"),
+            pl.col("abii_inventor_addr").alias("inventor_addr"),
+        ).with_columns(_year_expr(), *_std_columns())
+        total += _stage(settings, "inventors", df, seq)
+    return total
+
+
+def _stage_priorities(settings: Settings, root: Path) -> int:
+    """`pp` 記事 → priorities。
+
+    ★注意（スキーマ側の問題なのでここでは直していない）: `priorities` の主キーは
+      (law_cd, application_number, priority_kind, priority_number) で、
+      **`priority_number` は実測0.9%が欠ける**（古い出願）。polars の group_by は
+      null どうしを同じキーとみなすので、番号の無い優先権が同一出願に複数あると
+      統合で1件に潰れる。主キーに `seq` を足すか、番号欠けを別扱いにする必要がある。
+    """
+    files = _article_files(root, "pp")
+    total = 0
+    for seq, chunk in enumerate(_chunks(files, CHUNK_PARTS), 1):
+        df = pl.read_parquet(chunk).with_columns(
+            pl.col("app_num").alias("application_number"),
+            # pp は「パリ条約に基づく優先権」記事（コード表01840）。
+            # 国内優先権は別記事('ip')なので、ここで kind を決め打ちしてよい
+            pl.lit("paris").alias("priority_kind"),
+            pl.col("abpp_pri_cntry_cd").alias("priority_country"),
+            pl.col("abpp_pri_app_num").alias("priority_number"),
+            # 日付は YYYYMMDD。19630000 のような月日欠けは黙って null（parse_yyyymmdd と同じ）
+            pl.col("abpp_pri_claim_dt")
+              .str.strptime(pl.Date, "%Y%m%d", strict=False).alias("priority_date"),
+        ).with_columns(_year_expr(), *_std_columns())
+        total += _stage(settings, "priorities", df, seq)
+    return total
+
+
+def _emit_designated_states(settings: Settings, root: Path) -> int:
+    """`ds` 記事 → 出願ごとの指定国リスト。
+
+    ★`applications` には**書かない**。1出願1行のテーブルなので、
+      ここで書くと案件の背骨を上書きして他の列を全部 null にしてしまう。
+      別Parquetに出しておき、`applications` への合成は呼び出し側に任せる。
+    """
+    files = _article_files(root, "ds")
+    if not files:
+        return 0
+    lf = (pl.scan_parquet(files)
+            .filter(pl.col("abds_design_state_cd").is_not_null())
+            .group_by(["law_cd", "app_num"])
+            .agg(pl.col("abds_design_state_cd")
+                   .sort_by(pl.col("repeat_num").cast(pl.Int32, strict=False))
+                   .alias("designated_states"))
+            .select(pl.col("app_num").alias("application_number"),
+                    pl.col("law_cd"), pl.col("designated_states"))
+            .with_columns(_year_expr()))
+    return _write_side_table(settings, lf, "designated_states.parquet")
+
+
+def _emit_parent_application(settings: Settings, root: Path) -> int:
+    """`na`（新出願記事）→ 出願と「新出願」の対応表。
+
+    ★**向きが逆**。`docs/STANDARD_DATA_DESIGN.md` は
+      `abna_newapp_app_num` を「分割・変更の**元**（親）」と書いているが、根拠3つで**子**:
+
+      1. コード表 01490「新願フラグ」の説明が
+         「**当該出願に対して新出願が出願されているか否か**」＝ 主語は原出願の側
+      2. 実測サンプルの newapp は必ず**後年**
+         （1967000822→1978121950 / 1967001298→1976082637）
+      3. 親番号は 01 の g系 `abpa_parent_app_num` から既に取れている
+         （`build_applications` の `AB_COLUMNS`）。同じものが2箇所にある必要はない
+
+      `abna_newapp_app_typ` はコード表 01100「原出願種別」（04=分割/05=変更/…）で、
+      **この行の出願から見た関係**を表す。つまり
+      「application_number（原出願）から newapp_application_number（新出願）が
+      04=分割で生まれた」と読む。`applications.parent_application_number` に
+      入れるなら**行を裏返して newapp 側の出願に付ける**ことになるので、
+      判断を誤らないよう列名は原文のまま残し、合成は呼び出し側に委ねる。
+    """
+    files = _article_files(root, "na")
+    if not files:
+        return 0
+    lf = (pl.scan_parquet(files)
+            .filter(pl.col("abna_newapp_app_num").is_not_null())
+            .select(pl.col("app_num").alias("application_number"),
+                    pl.col("law_cd"),
+                    pl.col("repeat_num").cast(pl.Int32, strict=False).alias("seq"),
+                    pl.col("abna_newapp_app_num").alias("newapp_application_number"),
+                    pl.col("abna_newapp_law_cd").alias("newapp_law_cd"),
+                    pl.col("abna_newapp_app_typ").alias("newapp_app_type"))
+            .with_columns(_year_expr()))
+    return _write_side_table(settings, lf, "parent_application.parquet")
+
+
+def _write_side_table(settings: Settings, lf: pl.LazyFrame, name: str) -> int:
+    """`applications` へ合成する材料を1枚のParquetで出す。"""
+    out = std_root(settings) / name
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".parquet.tmp")
+    try:
+        lf.sink_parquet(tmp, compression="zstd")
+    except Exception:      # ストリーミングで書けない構成のときだけ従来経路へ
+        lf.collect().write_parquet(tmp, compression="zstd")
+    tmp.replace(out)
+    return pl.scan_parquet(out).select(pl.len()).collect().item()
+
+
+def build_biblog(settings: Settings, reuse_routed: bool = False) -> int:
+    """`01/upd_pmab_gr_appl_case_biblog.tsv` を取り込む（振り分け→結合）。
+
+    ★**統合(`merge_table_year`)はしない。** `build_applications` と同じ理由で、
+      走行中の整理標準化バッチが最後に1回だけ統合するのに任せる。
+
+    `reuse_routed=True` なら第1段（解凍1回・数時間）を飛ばして、
+    既にある記事別Parquetから結合だけやり直す。
+    """
+    arc_name, member = BIBLOG
+    arc = find_archive(settings, arc_name)
+    if arc is None:
+        raise FileNotFoundError(
+            f"{arc_name} が見つかりません: {settings.ssd_work / 'raw' / 'standard_data'}")
+    # ★第1段に入る前に台帳の有無を見る。無いまま数時間流すと、
+    #   出願人名の9割が null の断片が出来上がる
+    _applicant_names(settings)
+
+    root = std_root(settings)
+    if reuse_routed and any(root.glob("*/*.parquet")):
+        print("  [1/2] 記事別Parquetを再利用（振り分けを飛ばす）", flush=True)
+    else:
+        print(f"  [1/2] {member} を記事別に振り分け", flush=True)
+        _route_articles(settings, arc, member)
+
+    print("  [2/2] 記事別Parquetを結合して staging へ", flush=True)
+    _clear_stale_fragments(settings)
+    result = _stage_people(settings, root)
+    result["inventors"] = _stage_inventors(settings, root)
+    result["priorities"] = _stage_priorities(settings, root)
+    result["designated_states"] = _emit_designated_states(settings, root)
+    result["parent_application"] = _emit_parent_application(settings, root)
+    for k, v in result.items():
+        print(f"    {k}: {v:,} 行", flush=True)
+    return sum(result.values())
+
+
 def build(settings: Settings, what: Iterable[str] = ("applicant_master",)) -> dict:
     """標準データの取り込み。いまは申請人登録マスタのみ対応。
 
@@ -291,6 +794,9 @@ def build(settings: Settings, what: Iterable[str] = ("applicant_master",)) -> di
     handlers = {
         "applicant_master": build_applicant_master,
         "applications": build_applications,
+        # 出願人・代理人・発明者・優先権（＋指定国/新出願の材料）を一度に作る。
+        # 解凍が30.5GB×1回なので、テーブル単位に分けると解凍が増える
+        "biblog": build_biblog,
     }
     for target in what:
         fn = handlers.get(target)

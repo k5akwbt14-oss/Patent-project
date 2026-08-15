@@ -48,6 +48,10 @@ IMAGE_DATE = re.compile(r"(\d{8})(?:-XML)?\.(?:ISO|BIN)$", re.I)
 # 断片の追跡用（どのイメージ由来か）。マスターには残さない
 COL_IMAGE = "_image"
 
+# USB HDDの一過性I/Oエラーに対する再試行（実測: 2026-08-14に86件のEvent ID 51）
+IO_RETRIES = 3
+IO_RETRY_WAIT = 20   # 秒
+
 # 1テーブルあたり何行たまったら断片を書き出すか。
 # 大きくすると断片が減って統合が速くなるが、メモリを食う。8GB機の妥協点
 FLUSH_ROWS = 200_000
@@ -321,7 +325,32 @@ def ingest_image(
     for f in stale:
         f.unlink(missing_ok=True)
 
-    buf = Buffer(settings=settings, image=image)
+    # ★USB HDDは一過性のI/Oエラーを起こす。
+    #   2026-08-14の通し実行では、開始2分後に D: が Event ID 51 を86件出し、
+    #   そのとき処理中だった**4イメージだけ**が落ちた（残り1,075本は15時間無事）。
+    #   数秒待って開き直せば通る種類の障害なので、ここで数回粘る。
+    #   実体は Start-Process で独立起動しているので、待っても他を止めない。
+    last_io: OSError | None = None
+    for attempt in range(1, IO_RETRIES + 1):
+        # 再試行のたびにバッファを作り直す。前回の書きかけを引き継がないため
+        buf = Buffer(settings=settings, image=image)
+        try:
+            return _ingest_once(settings, parser, iso_path, masters, buf, idate, image)
+        except OSError as e:
+            last_io = e
+            if attempt < IO_RETRIES:
+                print(f"[build] I/Oエラー（{attempt}/{IO_RETRIES}回目、{IO_RETRY_WAIT}秒待って再試行）"
+                      f": {iso_path.name} — {e}", flush=True)
+                time.sleep(IO_RETRY_WAIT)
+                for f in staging_dir(settings).rglob(f"{image}__*.parquet"):
+                    f.unlink(missing_ok=True)
+    raise last_io  # type: ignore[misc]
+
+
+def _ingest_once(settings: Settings, parser, iso_path: Path, masters,
+                 buf: "Buffer", idate: str, image: str) -> dict[str, int]:
+    """1イメージを1回読み切る（再試行は呼び出し側が管理する）。"""
+
     total_seen = 0
     present: list[str] = []
     for master in masters:

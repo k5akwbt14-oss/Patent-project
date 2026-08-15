@@ -126,16 +126,34 @@ class _PyCdlibBackend(_Backend):
         return out
 
     def open(self, path: str) -> IO[bytes]:
-        buf = io.BytesIO()
-        # 版番号サフィックスの有無どちらでも引けるようにする
+        """ISO内の1ファイルを読む。
+
+        ★**I/Oエラーを「見つからない」と偽らないこと。**
+        以前ここは全例外を握り潰して `KeyError('ISO内に見つからない')` にしていた。
+        そのため2026-08-14の通し実行で、USB HDDの一過性I/Oエラー
+        （Windowsシステムログに Event ID 51 が86件）が
+        「ファイルが無い」として記録され、ディスクの焼き損じを疑って
+        原因究明が大きく遠回りした。実際はディスクは健全で、
+        同じファイルが後から普通に読めた。
+
+        パスの候補違い（`;1` の有無）だけを次の候補へ進める理由にし、
+        I/Oエラーはそのまま投げる。呼び出し側が再試行できるようにするため。
+        """
+        last: Exception | None = None
+        # 版番号サフィックスの有無どちらでも引けるようにする。
+        # UDFファサードのイメージには `;1` は存在しないので、
+        # 「無い」ことは異常ではなく候補違いにすぎない
         for candidate in (path, f"{path};1"):
+            buf = io.BytesIO()
             try:
                 self._facade.get_file_from_iso_fp(buf, candidate)
                 buf.seek(0)
                 return buf
-            except Exception:  # noqa: BLE001
-                buf = io.BytesIO()
-        raise KeyError(f"ISO内に見つからない: {path}")
+            except OSError:
+                raise            # ★読み取り障害。握り潰さない
+            except Exception as e:  # noqa: BLE001 - パス候補違いのみ次へ
+                last = e
+        raise KeyError(f"ISO内に見つからない: {path}") from last
 
     def close(self) -> None:
         self._iso.close()
