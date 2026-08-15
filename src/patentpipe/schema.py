@@ -415,13 +415,18 @@ PRIORITIES = Table(
     doc="優先権主張。海外展開の起点や、国内優先の使い方を見るのに使う。",
     columns=(
         _APPNUM, _APPYEAR, _LAW,
+        Column("seq", pl.Int32, "同一出願内の連番（1始まり）"),
         Column("priority_kind", pl.Utf8, "paris|internal|international"),
         Column("priority_country", pl.Utf8, "優先国コード"),
         Column("priority_number", pl.Utf8, "優先権主張番号"),
         Column("priority_date", pl.Date, "優先日"),
         _PROFILE, _SRC, _INGESTED,
     ),
-    primary_key=("law_cd", "application_number", "priority_kind", "priority_number"),
+    # ★`seq` を主キーに入れる。優先権主張番号は欠けることがあり
+    #   （標準データの `pp` 行で実測 約0.9%）、polars の unique は null==null なので、
+    #   番号なしの優先権を2つ持つ出願が**1件に潰れる**。
+    primary_key=("law_cd", "application_number", "priority_kind",
+                 "priority_number", "seq"),
     coverage=(
         Coverage(S_SEIRI_APPM, *SEIRI),
         Coverage(S_STD_01, None, STD_END, "abpp_pri_*"),

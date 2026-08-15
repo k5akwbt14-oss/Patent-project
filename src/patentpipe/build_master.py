@@ -196,9 +196,9 @@ def seiri_to_rows(rec: SeiriRecord, image_date: str, image: str) -> dict[str, li
                 "document_number": None,
                 "source": src,
             })
-        for p in rec.priorities:
+        for i, p in enumerate(rec.priorities, 1):
             add("priorities", {
-                **common, "priority_kind": "paris",
+                **common, "seq": i, "priority_kind": "paris",
                 "priority_country": p.get("country"),
                 "priority_number": p.get("number"),
                 "priority_date": _date(p.get("date")),

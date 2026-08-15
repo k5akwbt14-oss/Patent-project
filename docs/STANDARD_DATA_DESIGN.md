@@ -97,17 +97,35 @@
 | `ii` | inventors | 氏名・住所が同じ行にある |
 | `pp` | priorities | |
 | `ds` | applications.designated_states | |
-| `na` | applications.parent_application_number / is_divisional | |
+| `na` | ★**向きが逆**。下記参照 | |
 | `at` `ga` | **捨てる** | 実列が空 |
 
 `repeat_num` は仕様書の主キー構成要素（`law_cd, app_num, article_id, repeat_num`）で、
 記事内の連番。**そのまま `seq` に使える**（重複ゼロを確認）。
 
-## 副産物: 分割出願が埋まる
+## ★`na` 行の向きを取り違えていた（訂正）
 
-`na` 行（`abna_newapp_app_num`、実測12,378件で100%充足）は
-`applications.parent_application_number` と `is_divisional` の供給元。
-どちらも列だけ宣言して **ずっと NULL** だった項目。
+当初この節に「`na` 行（`abna_newapp_app_num`）は
+`applications.parent_application_number` の供給元」と書いた。**逆だった。**
+
+`abna_newapp_app_num` は**その出願から分かれて出た新しい出願（＝子）**を指す。
+実データで確認:
+
+    app_num=1967000822  newapp=1978121950  typ=04  → newapp の方が新しい
+    app_num=1967001298  newapp=1976082637  typ=04  → 同上
+
+仕様書のコード表 **01490 新願フラグ** も
+「当該出願に対して**新出願が出願されているか否か**」と定義している
+（`abna_newapp_app_typ` はコード表 01100 原出願種別。04=分割 / 05=変更）。
+
+**親出願は別の場所にある。** g系ファイルの `abpa_parent_app_num`
+（`build_applications` が既に読んでいる列）がそれ。
+
+したがって:
+- `applications.parent_application_number` ← `abpa_parent_app_num`（g系。取得済み）
+- `na` 行を使うなら **newapp 側の出願に対して「親はこれ」と書き込む**形に反転させる。
+  取り込み時は生の列名のまま `staging/_std/parent_application.parquet` へ置き、
+  反転はマスターへ入れる段で行う
 
 ## 取り込み順（費用対効果順）
 
