@@ -113,6 +113,16 @@ def seiri_to_rows(rec: SeiriRecord, image_date: str, image: str) -> dict[str, li
     """
     app = rec.fields.get("application_number")
     if not app:
+        # ★ルート直下のIPC遡及再分類は**公報番号でキーされていて出願番号が無い**。
+        #   捨てずに別置きし、あとで applications の公報番号で出願に解決する
+        pub = rec.fields.get("publication_number")
+        if rec.master == "(root)" and pub and rec.ipc:
+            return {"_reclass": [{
+                "publication_number": pub,
+                "code": code, "kind": kind, "is_primary": primary,
+                "ingested_at": f"{image_date[:4]}-{image_date[4:6]}-{image_date[6:]}",
+                COL_IMAGE: image,
+            } for code, kind, primary in rec.ipc]}
         return {}
 
     # ★law を既定値で埋めない。JPの出願番号は四法をまたいで衝突しうるので、
@@ -246,6 +256,11 @@ def seiri_to_rows(rec: SeiriRecord, image_date: str, image: str) -> dict[str, li
                 "right_person_name": h.get("name"), "share": None, "source": src,
             })
 
+    elif rec.master in ("ipcm", "(root)"):
+        # IPC第8版への遡及再分類。案件そのものは他マスタが入れるので、
+        # ここは分類だけを足す（下の共通処理が rec.ipc を classifications に流す）
+        pass
+
     elif rec.master == "cdocm":
         for c in rec.citations:
             add("citations", {
@@ -315,6 +330,16 @@ class Buffer:
         if not rows:
             return
         self._seq += 1
+        if table.startswith("_"):
+            # スキーマ外の一時置き場（公報番号キーの再分類など）。
+            # 出願年が決まらないので年で分けず、そのまま置く
+            d = staging_dir(self.settings) / table
+            d.mkdir(parents=True, exist_ok=True)
+            pl.DataFrame(rows, infer_schema_length=None).write_parquet(
+                d / f"{self.image}__{self._seq:04d}.parquet", compression="zstd")
+            self.written[table] = self.written.get(table, 0) + len(rows)
+            self.rows[table] = []
+            return
         tbl = sch.get(table)
         want = {c.name: c.dtype for c in tbl.columns}
         df = pl.DataFrame(rows, infer_schema_length=None)

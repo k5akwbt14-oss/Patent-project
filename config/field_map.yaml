@@ -492,8 +492,33 @@ seiri_hyojunka:
           base: "jp:classification-ipc-info"
           fields:
             application_number: "application-reference/document-id/doc-number/text()"
+            application_date: "application-reference/document-id/date/text()"
             publication_number: "publication-reference/document-id/doc-number/text()"
             law: "jp:law/text()"
+          # ★ここのIPCは**分解されていない**。1つの文字列に
+          #   コード＋版数日＋筆頭/付加(AFI/ALI)が詰まっている:
+          #     "C07K   1/04        20060101AFI"
+          #   appm/searchm の6要素分解とは別扱いが要る
+          ipc_flat:
+            primary: "classification-ipc/main-classification/text()"
+            secondary: "classification-ipc/further-classification/text()"
+
+    # ========================================================================
+    # ルート直下にデータを置く .BIN 6本（P2005-99 系）。
+    # `/patent/<master>/` の外にあるので、マスタ名では拾えない。
+    # 中身はIPC第8版への遡及再分類で、形式は ipcm と同じ平坦なIPC文字列
+    # ========================================================================
+    "(root)":
+      profiles:
+        xml:
+          record_tag: "bibliographic-data"
+          base: "."
+          fields:
+            publication_number: "publication-reference/document-id/doc-number/text()"
+            publication_kind: "publication-reference/document-id/kind/text()"
+          ipc_flat:
+            primary: "classification-ipc/main-classification/text()"
+            secondary: "classification-ipc/further-classification/text()"
 
 # ----------------------------------------------------------------------------
 # 日付の入力フォーマット候補（正準は YYYY-MM-DD に統一）

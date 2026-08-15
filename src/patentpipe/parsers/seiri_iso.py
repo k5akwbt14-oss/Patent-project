@@ -388,6 +388,10 @@ class SeiriIsoParser:
     def profile_for(self, member: IsoMember) -> str | None:
         return EXT_PROFILE.get(member.ext)
 
+    # `/patent/<master>/` の外にデータを置くイメージ用の擬似マスタ名。
+    # 実測: `P2005-99*.BIN` 6本が IPC遡及再分類データを ISOルート直下に置いている
+    ROOT_MASTER = "(root)"
+
     def iter_records(
         self, iso_path: str | Path, master: str | None = None, limit: int = 0
     ) -> Iterator[SeiriRecord]:
@@ -397,9 +401,15 @@ class SeiriIsoParser:
         **ファイル単位で読み、レコードごとに解放する**ことでメモリを平坦に保つ。
         """
         with IsoImage(iso_path) as iso:
-            data_members = [
-                m for m in iso.members(master=master) if m.ext in EXT_PROFILE
-            ]
+            if master == self.ROOT_MASTER:
+                # ルート直下（master が付かない）のデータファイル。
+                # ★これを拾わないと6本ぶん6.74GBが黙って落ちる
+                data_members = [m for m in iso.backend.members()
+                                if m.master is None and m.ext in EXT_PROFILE]
+            else:
+                data_members = [
+                    m for m in iso.members(master=master) if m.ext in EXT_PROFILE
+                ]
             n = 0
             for mem in sorted(data_members, key=lambda m: m.path):
                 profile = self.profile_for(mem)
@@ -414,14 +424,15 @@ class SeiriIsoParser:
                     )
                 with iso.open_member(mem) as fh:
                     raw = fh.read()
-                for rec in self._parse_bytes(raw, profiles[profile], profile, mem):
+                for rec in self._parse_bytes(raw, profiles[profile], profile, mem, mst):
                     yield rec
                     n += 1
                     if limit and n >= limit:
                         return
 
     def _parse_bytes(
-        self, raw: bytes, pcfg: dict, profile: str, member: IsoMember
+        self, raw: bytes, pcfg: dict, profile: str, member: IsoMember,
+        master: str | None = None,
     ) -> Iterator[SeiriRecord]:
         record_tag = pcfg["record_tag"]
         base_path = pcfg["base"]
@@ -451,7 +462,9 @@ class SeiriIsoParser:
 
             rec = SeiriRecord(
                 profile=profile,
-                master=member.master or "",
+                # ★ルート直下のメンバーは master を持たない。呼び出し側の指定で補う
+                #   （補わないと `(root)` の分岐に入らず、6.74GBが黙って落ちる）
+                master=member.master or master or "",
                 source=member.path,
             )
             for canon, path in pcfg["fields"].items():
@@ -473,6 +486,8 @@ class SeiriIsoParser:
             rec.extras = self._extras(base, pcfg)
             if "ipc" in pcfg:
                 rec.ipc = self._ipc(base, pcfg["ipc"])
+            if "ipc_flat" in pcfg:
+                rec.ipc += self._ipc_flat(base, pcfg["ipc_flat"])
 
             yield rec
             self._release(elem)
@@ -579,6 +594,36 @@ class SeiriIsoParser:
                 text = (child.text or "").strip()
                 if text and path not in mapped and path not in out:
                     out[path] = text
+        return out
+
+    # "C07K   1/04        20060101AFI" → コード / 版数日 / 筆頭か
+    _FLAT_IPC = re.compile(r"^(?P<code>\S+\s*\S*?)\s{2,}(?P<ver>\d{8})(?P<mark>[A-Z]{3})")
+
+    def _ipc_flat(self, base, spec: dict) -> list[tuple[str, str, bool]]:
+        """分解されていないIPC文字列を切り出す。
+
+        ipcm とルート直下BINはこの形式。appm/searchm の6要素分解とは別物で、
+        1つの文字列にコード・版数日・筆頭/付加(AFI/ALI)が詰まっている。
+        """
+        out: list[tuple[str, str, bool]] = []
+        seen: set[tuple[str, str]] = set()
+        for key, primary in (("primary", True), ("secondary", False)):
+            if key not in spec:
+                continue
+            for raw in self._xp(base, spec[key]):
+                m = self._FLAT_IPC.match(raw)
+                if m:
+                    code = re.sub(r"\s+", "", m.group("code"))
+                    is_primary = m.group("mark").startswith("AF")
+                else:
+                    code, is_primary = re.sub(r"\s+", "", raw), primary
+                if not code:
+                    continue
+                k = (code, "reclassified")
+                if k in seen:
+                    continue
+                seen.add(k)
+                out.append((code, "reclassified", is_primary))
         return out
 
     def _parties(self, base, specs: list[dict] | None) -> list[dict[str, str]]:
