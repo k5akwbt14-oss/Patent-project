@@ -317,6 +317,24 @@ seiri_hyojunka:
             registration_number: "registration-info/registration-number/text()"
             registration_date: "registration-info/registration-date/text()"
             invention_title: "title-of-the-invention-info/text()"
+            result: "trial-decision-info/kind-of-decision/conclusion/text()"
+            result_date: "decision-publication-info/trial-decision-date/text()"
+          # ★審判の当事者。無効審判の請求人＝その特許を潰しに来た会社で、
+          #   共同出願や引用では見えない**敵対関係**が直接わかる
+          parties:
+            - role: "defendant"
+              container: "defendant-or-attorney-info/defendant-info"
+            - role: "opponent"
+              container: "opponent-or-attorney-info/opponent-in-appeal-info"
+            - role: "licensee"
+              container: "licensee-or-attorney-info/licensee-info"
+            # ★代理人は当事者ごとに別の要素にある。役割を分けないと seq が衝突する
+            - role: "attorney_of_defendant"
+              container: "defendant-or-attorney-info/attorney-info"
+            - role: "attorney_of_licensee"
+              container: "licensee-or-attorney-info/attorney-info"
+            - role: "attorney_of_opponent"
+              container: "opponent-or-attorney-info/attorney-info"
 
     # ========================================================================
     # 登録マスタ。権利者と存続期間。権利移転(M&A追跡)の素材

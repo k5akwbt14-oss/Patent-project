@@ -1,0 +1,13 @@
+# cdocm / SGML  P2001-25(01-01)20020327.ISO  300レコード
+# 値のある項目パス: 6  マッピング済み: 6  未マッピング: 0
+# 取得率（項目数ベース）: 100.0%
+
+## 取れていない項目（出現頻度の高い順）
+
+## 取れている項目
+    1.34/件  cited-remain-data-info/cited-type
+    1.34/件  cited-remain-data-info/drafting-date
+    3.62/件  cited-remain-data-info/internal-appli-cited-doc-prof/cited-document-number
+    1.00/件  filing-info/application-number
+    1.00/件  filing-info/law
+    1.00/件  renewal-date

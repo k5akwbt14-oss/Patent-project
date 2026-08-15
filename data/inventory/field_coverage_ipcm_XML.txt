@@ -1,0 +1,24 @@
+# ipcm / XML  P2006-03(01-01)20060511-XML.ISO  300レコード
+# 値のある項目パス: 17  マッピング済み: 17  未マッピング: 0
+# 取得率（項目数ベース）: 100.0%
+
+## 取れていない項目（出現頻度の高い順）
+
+## 取れている項目
+    1.00/件  jp:classification-ipc-info/application-reference/document-id/country
+    1.00/件  jp:classification-ipc-info/application-reference/document-id/date
+    1.00/件  jp:classification-ipc-info/application-reference/document-id/doc-number
+    0.06/件  jp:classification-ipc-info/classification-ipc/additional-info
+    1.60/件  jp:classification-ipc-info/classification-ipc/further-classification
+    1.00/件  jp:classification-ipc-info/classification-ipc/main-classification
+    0.05/件  jp:classification-ipc-info/classification-ipc/unlinked-indexing-code
+    1.00/件  jp:classification-ipc-info/dates-of-public-availability/printed-with-grant/document-id/country
+    1.00/件  jp:classification-ipc-info/dates-of-public-availability/printed-with-grant/document-id/date
+    1.00/件  jp:classification-ipc-info/dates-of-public-availability/printed-with-grant/document-id/doc-number
+    1.00/件  jp:classification-ipc-info/jp:law
+    1.00/件  jp:classification-ipc-info/jp:renewal-date
+    1.00/件  jp:classification-ipc-info/publication-reference/document-id/country
+    1.00/件  jp:classification-ipc-info/publication-reference/document-id/date
+    1.00/件  jp:classification-ipc-info/publication-reference/document-id/doc-number
+    1.00/件  jp:classification-ipc-info/publication-reference/document-id/kind
+    1.00/件  jp:classification-ipc-info/publication-reference/document-id/name

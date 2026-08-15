@@ -131,6 +131,34 @@ def _extras_paths(iso: str, master: str, profile: str, limit: int) -> set[str]:
                     elif k.startswith("attr:"):
                         got.add(f"{cont}/{k[5:]}")
                         got.add(f"{cont}/jp:{k[5:]}")
+        for pt in rec.parties:
+            for spec in pcfg.get("parties", []):
+                if spec["role"] != pt.get("role"):
+                    continue
+                cont = bprefix + _strip(spec["container"])
+                for k in pt:
+                    if k.startswith("attr:^"):
+                        got.add(f"{cont.rsplit('/', 1)[0]}/{k[6:]}")
+                    elif k.startswith("attr:"):
+                        got.add(f"{cont}/{k[5:]}")
+                got |= {f"{cont}/name", f"{cont}/address",
+                        f"{cont}/identification-number"}
+        # 引用（起案→文献の2段構造）と Fターム（テーマ+ターム連結）も
+        # 専用処理で拾っているので、コンテナ配下を取得済みとみなす
+        cspec = pcfg.get("citations")
+        if cspec and rec.citations:
+            cc = bprefix + _strip(cspec["container"])
+            for sub in ("citation_type", "drafted_date", "document"):
+                if sub in cspec:
+                    got.add(f"{cc}/{_strip(cspec[sub])}")
+        fspec = pcfg.get("fterm")
+        if fspec and rec.fterms:
+            fc = bprefix + _strip(fspec["container"])
+            for sub in ("theme", "term"):
+                if sub in fspec:
+                    got.add(f"{fc}/{_strip(fspec[sub])}")
+            for extra in ("F-term-additional-code", "jp:F-term-additional-code"):
+                got.add(f"{fc}/{extra}")
         for cont in ipc_conts:
             for part in (pcfg.get("ipc") or {}).get("parts", []):
                 got.add(f"{cont}/{_strip(part)}")

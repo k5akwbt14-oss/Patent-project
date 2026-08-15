@@ -210,6 +210,33 @@ def seiri_to_rows(rec: SeiriRecord, image_date: str, image: str) -> dict[str, li
                 "profile": rec.profile, "source": src,
             })
 
+    elif rec.master == "appealm":
+        appeal_no = rec.fields.get("appeal_number")
+        add("appeals", {
+            **common,
+            "appeal_number": appeal_no,
+            "appeal_type": rec.fields.get("kind_of_appeal"),
+            "kind_of_instance": rec.fields.get("kind_of_instance"),
+            "request_date": _date(rec.fields.get("appeal_date")),
+            "result": rec.fields.get("result"),
+            "result_date": _date(rec.fields.get("result_date")),
+            "attributes": {"keys": list(rec.extras),
+                           "values": list(rec.extras.values())},
+            "source": src,
+        })
+        # ★当事者。無効審判の請求人＝その特許を潰しに来た会社
+        for pt in rec.parties:
+            add("appeal_parties", {
+                **common,
+                "appeal_number": appeal_no,
+                "role": pt.get("role"),
+                "seq": _int(pt.get("seq")) or 1,
+                "party_id": pt.get("id"),
+                "party_name": pt.get("name"),
+                "party_addr": pt.get("address"),
+                "source": src,
+            })
+
     elif rec.master == "registrm":
         # 権利者は「いま誰が持っているか」。出願人とは別テーブル
         for i, h in enumerate(rec.applicants, 1):

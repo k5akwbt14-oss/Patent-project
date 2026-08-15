@@ -1,0 +1,14 @@
+# cdocm / XML  P2003-25(01-01)20040317-XML.ISO  300レコード
+# 値のある項目パス: 7  マッピング済み: 7  未マッピング: 0
+# 取得率（項目数ベース）: 100.0%
+
+## 取れていない項目（出現頻度の高い順）
+
+## 取れている項目
+    1.00/件  jp:internal-appli-cited-doc-info/application-reference/document-id/country
+    1.00/件  jp:internal-appli-cited-doc-info/application-reference/document-id/doc-number
+    1.55/件  jp:internal-appli-cited-doc-info/jp:cited-remain-data-info/jp:cited-type
+    1.55/件  jp:internal-appli-cited-doc-info/jp:cited-remain-data-info/jp:drafting-date
+    4.84/件  jp:internal-appli-cited-doc-info/jp:cited-remain-data-info/jp:internal-appli-cited-doc-prof/jp:cited-document-number
+    1.00/件  jp:internal-appli-cited-doc-info/jp:law
+    1.00/件  jp:internal-appli-cited-doc-info/jp:renewal-date

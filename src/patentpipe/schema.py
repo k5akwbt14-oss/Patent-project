@@ -391,8 +391,13 @@ APPEALS = Table(
         Column("appeal_number", pl.Utf8, "審判番号"),
         Column("appeal_type", pl.Utf8, "審判種別（拒絶査定不服/無効/訂正など）"),
         Column("request_date", pl.Date, "請求日"),
-        Column("result", pl.Utf8, "結果"),
-        Column("result_date", pl.Date, "結果日"),
+        Column("kind_of_instance", pl.Utf8, "審級"),
+        Column("result", pl.Utf8, "結果（審決の結論コード）"),
+        Column("result_date", pl.Date, "審決日"),
+        Column("attributes", pl.Struct([
+            pl.Field("keys", pl.List(pl.Utf8)),
+            pl.Field("values", pl.List(pl.Utf8)),
+        ]), "明示マッピング以外の全項目（パス→値）"),
         _SRC, _INGESTED,
     ),
     primary_key=("appeal_number",),
@@ -400,6 +405,34 @@ APPEALS = Table(
         Coverage(S_SEIRI_APPEALM, *SEIRI, "SGMLのみ。XML版イメージには一度も入っていない"),
         Coverage(S_STD_17, None, STD_END, "共有データベース（審判）"),
     ),
+)
+
+APPEAL_PARTIES = Table(
+    name="appeal_parties",
+    grain="1審判 × 1当事者",
+    doc=(
+        "審判の当事者。★**企業間の攻守関係が見える唯一の場所**。"
+        "無効審判の請求人は「その特許を潰しに来た会社」で、"
+        "共同出願や引用では見えない敵対関係が直接わかる。"
+        "役割は claimant(請求人) / defendant(被請求人) / opponent(異議申立人) / "
+        "licensee(通常実施権者) / attorney(代理人)。"
+    ),
+    columns=(
+        _APPNUM, _APPYEAR, _LAW,
+        Column("appeal_number", pl.Utf8, "審判番号"),
+        Column("role", pl.Utf8, "claimant|defendant|opponent|licensee|attorney"),
+        Column("seq", pl.Int32, "同一役割内の連番"),
+        Column("party_id", pl.Utf8, "識別番号（申請人登録マスタで名寄せできる）"),
+        Column("party_name", pl.Utf8, "氏名・名称"),
+        Column("party_addr", pl.Utf8, "住所"),
+        _SRC, _INGESTED,
+    ),
+    primary_key=("law_cd", "appeal_number", "role", "seq"),
+    coverage=(
+        Coverage(S_SEIRI_APPEALM, *SEIRI, "SGMLのみ"),
+        Coverage(S_STD_17, None, STD_END, "共有データベース（審判）"),
+    ),
+    replace_by_application=True,
 )
 
 INVENTORS = Table(
@@ -494,7 +527,7 @@ HOUJIN = Table(
 TABLES: tuple[Table, ...] = (
     APPLICATIONS, APPLICANTS, APPLICANT_MASTER, AGENTS, CLASSIFICATIONS,
     PROGRESS_EVENTS, RIGHT_PERSONS, TRANSFERS, CITATIONS, APPEALS,
-    INVENTORS, PRIORITIES, FULLTEXT, HOUJIN,
+    INVENTORS, PRIORITIES, FULLTEXT, HOUJIN, APPEAL_PARTIES,
 )
 
 BY_NAME: dict[str, Table] = {t.name: t for t in TABLES}

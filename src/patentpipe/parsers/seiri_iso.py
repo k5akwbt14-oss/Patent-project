@@ -182,6 +182,8 @@ class SeiriRecord:
     designated_states: list[str] = field(default_factory=list)
     # 引用文献（cdocm）。起案単位に文献が繰り返す2段構造
     citations: list[dict[str, str]] = field(default_factory=list)
+    # 審判の当事者（appealm）。役割つき
+    parties: list[dict[str, str]] = field(default_factory=list)
     # Fターム（searchm）。テーマコード+タームを連結した形
     fterms: list[str] = field(default_factory=list)
     # ★明示的に対応付けた以外の**全項目**（パス → 値）。
@@ -467,6 +469,7 @@ class SeiriIsoParser:
                 rec.designated_states = self._xp(base, pcfg["designated_states"])
             rec.citations = self._citations(base, pcfg.get("citations"))
             rec.fterms = self._fterms(base, pcfg.get("fterm"))
+            rec.parties = self._parties(base, pcfg.get("parties"))
             rec.extras = self._extras(base, pcfg)
             if "ipc" in pcfg:
                 rec.ipc = self._ipc(base, pcfg["ipc"])
@@ -520,17 +523,29 @@ class SeiriIsoParser:
 
     _JP_NS = "http://www.jpo.go.jp"
 
-    # 専用の取り出しがあるコンテナ。extras では二重に拾わない
-    _CONSUMED_PREFIXES = (
-        "intermediate-in-examination-info",   # → progress_events
-        "applicant-or-attorney-info",         # → applicants / agents
-        "applicants-agents-article",
-        "inventor-or-creator-info", "inventors",
-        "IPC-info", "IPC-for-search-info",    # → classifications
-        "F-term-info",
-        "cited-remain-data-info",             # → citations
-        "holder-of-right-or-attorney-info",   # → right_persons
-    )
+    def _consumed(self, pcfg: dict) -> tuple[str, ...]:
+        """そのプロファイルが**実際に**専用処理で拾っているコンテナ。
+
+        ★固定リストにしていたのが誤りだった。
+          `opponent-or-attorney-info`（異議申立）を一律で除外したところ、
+          当事者設定を持たない appm では**どこも拾わなくなり**、
+          取得率が100%→92.2%に落ちた。
+          「除外するのは、実際に別経路で拾っているものだけ」にする。
+        """
+        conts: list[str] = []
+        for key in ("applicants", "agents", "inventors", "priorities", "fterm"):
+            spec = pcfg.get(key)
+            if spec:
+                conts.append(spec["container"].split("[")[0])
+        for spec in pcfg.get("events", []) + pcfg.get("parties", []):
+            conts.append(spec["container"].split("[")[0])
+        spec = pcfg.get("citations")
+        if spec:
+            conts.append(spec["container"].split("[")[0])
+        for c in (pcfg.get("ipc") or {}).get("containers", []):
+            conts.append(c["path"].split("[")[0])
+        # 先頭セグメントで判定する（親ごと除外される事故を防ぐため完全一致寄りにする）
+        return tuple(dict.fromkeys(conts))
 
     def _extras(self, base, pcfg: dict) -> dict[str, str]:
         """明示マッピング以外の葉要素を、パスをキーにして全部拾う。
@@ -541,6 +556,7 @@ class SeiriIsoParser:
         """
         mapped = {p.replace("/text()", "").split("[")[0]
                   for p in pcfg.get("fields", {}).values()}
+        consumed = self._consumed(pcfg)
         out: dict[str, str] = {}
         stack = [(base, "")]
         while stack:
@@ -552,14 +568,56 @@ class SeiriIsoParser:
                 name = (f"jp:{q.localname}" if q.namespace == self._JP_NS
                         else q.localname)
                 path = f"{prefix}{name}"
-                if any(seg in path for seg in self._CONSUMED_PREFIXES):
-                    continue
+                if any(path == c or path.startswith(c + "/") or c.startswith(path + "/")
+                       for c in consumed):
+                    # 専用処理が拾っているコンテナ（とその途中経路）はここでは拾わない
+                    if any(path == c or path.startswith(c + "/") for c in consumed):
+                        continue
                 if len(child):
                     stack.append((child, path + "/"))
                     continue
                 text = (child.text or "").strip()
                 if text and path not in mapped and path not in out:
                     out[path] = text
+        return out
+
+    def _parties(self, base, specs: list[dict] | None) -> list[dict[str, str]]:
+        """審判の当事者を役割つきで取る。
+
+        請求人・被請求人・異議申立人・通常実施権者・代理人が
+        それぞれ別の要素に入っているので、設定は配列で持つ。
+        """
+        if not specs:
+            return []
+        out: list[dict[str, str]] = []
+        for spec in specs:
+            for i, el in enumerate(self._elems(base, spec["container"]), 1):
+                row = {"role": spec["role"], "seq": str(i)}
+                for child in el:
+                    name = etree.QName(child).localname
+                    text = (child.text or "").strip()
+                    if not text:
+                        continue
+                    if name == "name":
+                        row["name"] = text
+                    elif name == "address":
+                        row["address"] = text
+                    elif name == "identification-number":
+                        row["id"] = text
+                    else:
+                        # 残り（代理人種別・資格など）も取りこぼさない
+                        row[f"attr:{name}"] = text
+                parent = el.getparent()
+                if parent is not None:
+                    for sib in parent:
+                        if sib is el or len(sib):
+                            continue
+                        nm = etree.QName(sib).localname
+                        text = (sib.text or "").strip()
+                        if text and f"attr:^{nm}" not in row:
+                            row[f"attr:^{nm}"] = text
+                if row.get("name") or row.get("id"):
+                    out.append(row)
         return out
 
     def _citations(self, base, spec: dict | None) -> list[dict[str, str]]:

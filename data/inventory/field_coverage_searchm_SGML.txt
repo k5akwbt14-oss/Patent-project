@@ -1,0 +1,31 @@
+# searchm / SGML  P2001-25(01-01)20020327.ISO  300レコード
+# 値のある項目パス: 24  マッピング済み: 24  未マッピング: 0
+# 取得率（項目数ベース）: 100.0%
+
+## 取れていない項目（出現頻度の高い順）
+
+## 取れている項目
+   26.21/件  F-term-info/theme-code-F-term/F-term
+    3.98/件  F-term-info/theme-code-F-term/F-term-additional-code
+   26.21/件  F-term-info/theme-code-F-term/theme-code
+    4.86/件  IPC-for-search-info/IPC-for-search/IPC-class
+    0.56/件  IPC-for-search-info/IPC-for-search/IPC-identification-code
+    4.86/件  IPC-for-search-info/IPC-for-search/IPC-identification-sub-code
+    4.86/件  IPC-for-search-info/IPC-for-search/IPC-main-group
+    4.86/件  IPC-for-search-info/IPC-for-search/IPC-section
+    4.86/件  IPC-for-search-info/IPC-for-search/IPC-separator
+    4.86/件  IPC-for-search-info/IPC-for-search/IPC-sub-group
+    4.86/件  IPC-for-search-info/IPC-for-search/IPC-subclass
+    4.86/件  IPC-for-search-info/IPC-for-search/IPC-version
+    2.14/件  examiner-free-key-word-info/examiner-free-key-word/free-word
+    2.14/件  examiner-free-key-word-info/examiner-free-key-word/theme-code
+    1.00/件  filing-info/application-number
+    1.00/件  filing-info/filing-date
+    1.00/件  filing-info/law
+    0.06/件  literature-info/literature-no
+    1.00/件  literature-info/material-type
+    1.00/件  literature-info/public-announcement-date
+    1.00/件  literature-info/typically-literature-no
+    1.00/件  renewal-date
+    2.34/件  theme-code-info/theme-code
+    0.55/件  title-of-the-invention-info
