@@ -345,6 +345,21 @@ def ingest_image(
                 "seiri_to_rows にそのマスタの振り分けが無いか、"
                 "出願番号/法コードの取り出しに失敗している"
             )
+        total_seen += seen
+        if seen:
+            present.append(master)
+
+    # ★1レコードも読めなかったイメージを status=ok にしない。
+    #   実測: 2005年以降のSGMLイメージ492本は **appealm しか入っていない**。
+    #   `--masters appm,...` で回すと当然0件になるが、ok で台帳に残ると
+    #   後から appealm を足したときに**黙ってスキップされ、永久に欠ける**。
+    #   `P2005-99*.BIN` 6本（データがルート直下）も同じ経路で落ちる。
+    if total_seen == 0:
+        raise NoRecordsInImage(
+            f"{iso_path.name}: 指定マスタ({','.join(masters)})のレコードが0件。"
+            "このイメージが持たないマスタを指定したか、"
+            "データが /patent/<master>/ の外に置かれている"
+        )
     return buf.flush_all()
 
 

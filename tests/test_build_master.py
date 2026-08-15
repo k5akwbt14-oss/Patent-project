@@ -199,6 +199,32 @@ def test_year_falls_back_to_the_application_number(settings: Settings):
     assert bm._year(None, "0519032882") is None
 
 
+def test_zero_record_image_raises_instead_of_being_marked_ok(settings: Settings, tmp_path):
+    """★1レコードも読めなかったイメージを status=ok にしないこと。
+
+    実測: 2005年以降のSGMLイメージ492本は **appealm しか入っていない**。
+    `--masters appm,...` で回すと0件になるが、ok で台帳に残ると
+    後から appealm を足したときに黙ってスキップされ、永久に欠ける。
+
+    このガードは一度「クラスを定義したが raise を書き忘れる」形で抜けていた。
+    **クラスの存在ではなく、実際に投げられることを見る。**
+    """
+    class _NoMembers:
+        """どのマスタでも0件を返すパーサの代役。"""
+
+        def profiles_for(self, master):
+            return {"sgml": {}}
+
+        def iter_records(self, iso_path, master):
+            return iter(())
+
+    iso = tmp_path / "P2005-01(01-01)20050407.ISO"
+    iso.write_bytes(b"")
+    with pytest.raises(bm.NoRecordsInImage) as e:
+        bm.ingest_image(settings, _NoMembers(), iso, ["appm", "registrm"])
+    assert "appm,registrm" in str(e.value), "どのマスタを指定していたかが出ていない"
+
+
 def test_records_without_law_code_are_dropped():
     """★法コードを既定値で埋めない。
 
