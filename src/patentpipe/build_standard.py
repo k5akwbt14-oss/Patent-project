@@ -781,6 +781,154 @@ def build_biblog(settings: Settings, reuse_routed: bool = False) -> int:
     return sum(result.values())
 
 
+# --- 引用・権利者・審判 -------------------------------------------------------
+# ★出願番号の形式がファイルごとに違う（実測）。ここを外すと1件も突き合わない
+#   08: "12000005267" = **四法コード1桁 + 出願番号10桁**の連結
+#   05: app_num は "0000000000"（未設定）が普通。実質のキーは reg_num
+#   17: snpn_bngu(審判番号) / sytgn_bngu(出願番号) とも素直な10桁
+SIDE_SOURCES = {
+    "citations": {
+        "archive": "08.tar.gz",
+        "member": "08/upd_intnl_citation_doc_mstr_data.tsv",
+        "table": "citations",
+    },
+    "right_persons": {
+        "archive": "05.tar.gz",
+        "member": "05/upd_right_person_art_p.tsv",
+        "table": "right_persons",
+    },
+    "appeals": {
+        "archive": "17.tar.gz",
+        "member": "17/upd_snpn_zkn.tsv",
+        "table": "appeals",
+    },
+}
+
+
+def _split_law_app(v: str | None) -> tuple[str | None, str | None]:
+    """`12000005267` → ("1", "2000005267")。11桁のときだけ分ける。"""
+    s = _blank_to_none(v)
+    if not s:
+        return None, None
+    if len(s) == 11 and s.isdigit():
+        return s[0], s[1:]
+    return None, s
+
+
+def _row_citations(r: dict) -> dict | None:
+    law, app = _split_law_app(r.get("app_num"))
+    doc = _blank_to_none(r.get("doc_num"))
+    if not app or not doc:
+        return None
+    return {
+        "law_cd": law or "1", "application_number": app,
+        "cited_doc_number": doc,
+        "citation_type": _blank_to_none(r.get("citation_typ")),
+        "cited_kind": "patent",
+        "drafted_date": _std_date(r.get("draft_dt")),
+    }
+
+
+def _row_right_persons(r: dict) -> dict | None:
+    reg = _blank_to_none(r.get("reg_num"))
+    if not reg:
+        return None
+    app = _blank_to_none(r.get("app_num"))
+    if app and set(app) == {"0"}:
+        app = None                     # "0000000000" は未設定
+    return {
+        "law_cd": _blank_to_none(r.get("law_cd")) or "1",
+        "application_number": app,
+        "registration_number": reg,
+        "seq": _int_or(r.get("pe_num"), 1),
+        "right_person_id": _blank_to_none(r.get("right_person_appl_id")),
+        "right_person_name": _blank_to_none(r.get("right_person_name")),
+        "share": None,
+    }
+
+
+def _row_appeals(r: dict) -> dict | None:
+    ap = _blank_to_none(r.get("snpn_bngu"))
+    if not ap:
+        return None
+    return {
+        "law_cd": "1",
+        "application_number": _blank_to_none(r.get("sytgn_bngu")),
+        "appeal_number": ap,
+        "appeal_type": _blank_to_none(r.get("snpn_sybt")),
+        "kind_of_instance": None,
+        "request_date": _std_date(r.get("snpn_sikyu_dt")),
+        "result": _blank_to_none(r.get("snpn_zkn_sisyu_sybn_cd")),
+        "result_date": _std_date(r.get("sisyu_sybn_kkti_dt")),
+    }
+
+
+_ROW_BUILDERS = {
+    "citations": _row_citations,
+    "right_persons": _row_right_persons,
+    "appeals": _row_appeals,
+}
+
+
+def _int_or(v, default):
+    try:
+        return int(str(v).strip())
+    except (TypeError, ValueError):
+        return default
+
+
+def build_side_table(settings: Settings, target: str) -> int:
+    """引用・権利者・審判を staging へ流す（統合は build_master に任せる）。"""
+    from .build_master import _year_from_app_number
+
+    spec = SIDE_SOURCES[target]
+    arc = find_archive(settings, spec["archive"])
+    if arc is None:
+        raise FileNotFoundError(f"{spec['archive']} が見つかりません")
+
+    tbl = sch.get(spec["table"])
+    want = {c.name: c.dtype for c in tbl.columns}
+    make = _ROW_BUILDERS[target]
+    out_dir = staging_dir(settings) / spec["table"]
+    n = skipped = part = 0
+    t0 = time.time()
+
+    with tr.open_member(arc, spec["member"]) as fh:
+        for batch in tr.iter_batches(fh, size=BATCH):
+            rows = []
+            for r in batch:
+                row = make(r)
+                if row is None:
+                    skipped += 1
+                    continue
+                row["application_year"] = _year_from_app_number(
+                    row.get("application_number"))
+                row["source"] = f"std:{spec['archive'][:2]}"
+                row["ingested_at"] = SNAPSHOT_DATE
+                rows.append(row)
+            if not rows:
+                continue
+            df = pl.DataFrame(rows, infer_schema_length=None)
+            for col, dtype in want.items():
+                if col not in df.columns:
+                    df = df.with_columns(pl.lit(None, dtype=dtype).alias(col))
+                else:
+                    df = df.with_columns(pl.col(col).cast(dtype, strict=False))
+            df = df.with_columns(pl.lit("std").alias(COL_IMAGE)).select([*want, COL_IMAGE])
+            part += 1
+            for (year,), sub in df.group_by(["application_year"]):
+                y = "unknown" if year is None else str(year)
+                d = out_dir / f"year={y}"
+                d.mkdir(parents=True, exist_ok=True)
+                sub.write_parquet(d / f"std_{target}__{part:05d}.parquet",
+                                  compression="zstd")
+            n += df.height
+            if part % 20 == 0:
+                print(f"    {n:,} 件  {time.time() - t0:,.0f}s", flush=True)
+    print(f"  {target}: {n:,} 件（キー不足で除外 {skipped:,}）", flush=True)
+    return n
+
+
 def build(settings: Settings, what: Iterable[str] = ("applicant_master",)) -> dict:
     """標準データの取り込み。いまは申請人登録マスタのみ対応。
 
@@ -797,6 +945,9 @@ def build(settings: Settings, what: Iterable[str] = ("applicant_master",)) -> di
         # 出願人・代理人・発明者・優先権（＋指定国/新出願の材料）を一度に作る。
         # 解凍が30.5GB×1回なので、テーブル単位に分けると解凍が増える
         "biblog": build_biblog,
+        "citations": lambda st: build_side_table(st, "citations"),
+        "right_persons": lambda st: build_side_table(st, "right_persons"),
+        "appeals": lambda st: build_side_table(st, "appeals"),
     }
     for target in what:
         fn = handlers.get(target)
