@@ -78,6 +78,17 @@ def find_archive(settings: Settings, name: str) -> Path | None:
     return None
 
 
+# ★削除フラグの値は **"N"（削除されていない）**。実測で確認した。
+#   `0/1` だと決めつけて「"0" 以外は削除」と書いたところ、
+#   16,003,844行すべてが除外され、案件テーブルが空になった。
+#   フラグの意味は**現物の値を数えてから**決めること。
+_DELETED_VALUES = {"Y", "D", "1", "T"}
+
+
+def _is_deleted(v: str | None) -> bool:
+    return (v or "").strip().upper() in _DELETED_VALUES
+
+
 def _blank_to_none(v: str | None) -> str | None:
     """TSVの空欄は空文字で来る。null と区別しないと「空文字の会社名」が生まれる。"""
     if v is None:
@@ -208,7 +219,7 @@ def build_applications(settings: Settings, laws: Iterable[str] = ("1", "2")) -> 
             for batch in tr.iter_batches(fh, size=BATCH):
                 rows = []
                 for r in batch:
-                    if (r.get(flag) or "").strip() not in ("", "0"):
+                    if _is_deleted(r.get(flag)):
                         dropped += 1
                         continue
                     app = _blank_to_none(r.get("app_num"))
