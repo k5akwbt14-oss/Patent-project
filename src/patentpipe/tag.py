@@ -57,6 +57,7 @@ _SOURCE_COLUMNS = [
     "fi_codes",
     "fterm_codes",
     "inventor_names",
+    "invention_title",
 ]
 
 
@@ -93,7 +94,9 @@ def tag(settings: Settings | None = None) -> Path:
     total_rows = 0
 
     for i, part in enumerate(parts):
-        df = pl.read_parquet(part, columns=_SOURCE_COLUMNS)
+        # 古い正準Parquetには新しい列が無い。欠けは `_conform()` がNullで埋める
+        have = set(pl.scan_parquet(part).collect_schema().names())
+        df = pl.read_parquet(part, columns=[c for c in _SOURCE_COLUMNS if c in have])
         tagged = _tag_frame(df, matcher, id2name, name_cache)
         if tagged.height:
             p = stage / f"part-{i:05d}.parquet"
@@ -182,13 +185,14 @@ def _tag_frame(
         .unique()
     )
 
-    return (
+    from .views import _conform
+
+    return _conform(
         pid_company.join(df.drop("applicant_names"), on="_pid", how="inner")
         .drop("_pid")
         .with_columns(
             pl.col("company_id").replace_strict(id2name, default=None).alias("company_name")
         )
-        .select(list(_TAGGED_SCHEMA.keys()))
     )
 
 

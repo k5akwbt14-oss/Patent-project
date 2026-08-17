@@ -40,6 +40,11 @@ def build_company_frame(settings: Settings, company_ids: list[str] | None = None
     return company_frame(settings, company_ids)
 
 
+def _norm_code(code: str) -> str:
+    """分類コードの表記を揃える（実データは `G02B5/30`、設定は `G02B 5` と揺れる）。"""
+    return code.strip().replace(" ", "").replace("　", "").upper()
+
+
 def _field_membership_expr(field: Field, mode: str) -> pl.Expr:
     """分野メンバーシップの boolean 式を組み立てる（tagged フレーム列に対して）。
 
@@ -47,21 +52,33 @@ def _field_membership_expr(field: Field, mode: str) -> pl.Expr:
     any    : 付与された全IPC/FI(ipc_codes/fi_codes)のいずれかが codes に前方一致。
     scheme(ipc|fi|both) で見る分類系統を切替。
     """
-    codes = field.codes or []
+    codes = [_norm_code(c) for c in (field.codes or []) if c and c.strip()]
     scheme = field.scheme
+
+    def matches(e: pl.Expr, code: str) -> pl.Expr:
+        """正規化した分類コードが `code` に該当するか。
+
+        **メイングループを指定できるようにするための境界判定**。素の前方一致だと
+        `G02B5`（偏光板）が `G02B50/…` にも当たる。区切りの `/` まで見る。
+        サブクラス（4桁）は境界を持たないので従来どおり前方一致。
+        """
+        n = e.fill_null("").str.replace_all(r"\s", "").str.to_uppercase()
+        if len(code) > 4 and code[-1].isdigit():
+            return n.str.starts_with(code + "/") | (n == code)
+        return n.str.starts_with(code)
 
     def prefix_or(colname: str) -> pl.Expr:
         e: pl.Expr | None = None
         for c in codes:
-            cond = pl.col(colname).fill_null("").str.starts_with(c)
+            cond = matches(pl.col(colname), c)
             e = cond if e is None else (e | cond)
         return e if e is not None else pl.lit(False)
 
     def any_list(colname: str) -> pl.Expr:
         e: pl.Expr | None = None
         for c in codes:
-            # list 内のいずれかの要素が code で始まる → 合計(bool)が1以上
-            cond = pl.col(colname).list.eval(pl.element().str.starts_with(c)).list.sum() > 0
+            # list 内のいずれかの要素が code に該当 → 合計(bool)が1以上
+            cond = pl.col(colname).list.eval(matches(pl.element(), c)).list.sum() > 0
             e = cond if e is None else (e | cond)
         return e if e is not None else pl.lit(False)
 

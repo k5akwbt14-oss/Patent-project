@@ -67,6 +67,23 @@ _EN_LABEL = {
 }
 
 
+# 会社ごとに1枚出る図は、ファイル名の末尾が会社で変わる。接頭辞で見出しを引く。
+_TITLE_PREFIX: list[tuple[str, str]] = [
+    ("inventor_pareto_", "発明者の集中カーブ（パレート）"),
+]
+
+
+def figure_title(name: str) -> str:
+    """PNGファイル名 → 人が読む見出し（一覧・アプリで共通の呼び名にする）。"""
+    for n, title, _ in _FIGURE_INDEX:
+        if n == name:
+            return title
+    for prefix, title in _TITLE_PREFIX:
+        if name.startswith(prefix):
+            return title
+    return Path(name).stem
+
+
 def _setup_font() -> bool:
     available = {f.name for f in font_manager.fontManager.ttflist}
     for name in _JP_FONT_CANDIDATES:
@@ -220,4 +237,4 @@ def generate_figures(
     return out
 
 
-__all__ = ["generate_figures", "register_chart", "VizContext", "all_charts"]
+__all__ = ["generate_figures", "register_chart", "VizContext", "all_charts", "figure_title"]

@@ -116,7 +116,10 @@ def ipc_composition(ctx: VizContext) -> list[Path]:
     sec_color = {sec: st.CATEGORICAL[i % len(st.CATEGORICAL)] for i, sec in enumerate(sections)}
     fig, axes, free = st.page_multiples(len(companies), ncols=2, panel_h=1.95)
     gap = 0.008  # 積み上げセグメント間のサーフェス隙間（境界線は引かない）
-    xticks = [i for i, y in enumerate(years) if (y - years[0]) % 4 == 0]
+    # 年目盛りはパネルの実幅から間引く（53年分を4年刻みで置くと黒帯になる）
+    year_pos = {y: i for i, y in enumerate(years)}
+    tick_years = [y for y in st.year_ticks(years, axes[0], label_pt=8.5) if y in year_pos]
+    xticks = [year_pos[y] for y in tick_years]
     for idx, cid in enumerate(companies):
         ax = axes[idx]
         cdf = base.filter(pl.col("company_id") == cid)
@@ -141,7 +144,7 @@ def ipc_composition(ctx: VizContext) -> list[Path]:
         if not st.is_left_panel(fig, idx):
             ax.set_yticklabels([])
         if st.is_bottom_panel(fig, idx):
-            ax.set_xticklabels([str(years[i]) for i in xticks], fontsize=8.5)
+            ax.set_xticklabels([str(y) for y in tick_years], fontsize=8.5)
         else:
             ax.set_xticklabels([])
     # 空きスロットを凡例に使う（余白の穴を塞ぐ）
@@ -216,7 +219,7 @@ def ipc_section_trend(ctx: VizContext) -> list[Path]:
         return []
 
     ax.set_xlim(years[0], years[-1])
-    ax.set_xticks(_year_ticks(years))
+    ax.set_xticks(_year_ticks(years, ax))
     # 上限は「全期間の最大値」基準。終点だけで決めると空白だらけの版面になる
     ax.set_ylim(0, min(1.0, max(sec.get_column("ratio").to_list()) * 1.25))
     st.percent_axis(ax, "y")

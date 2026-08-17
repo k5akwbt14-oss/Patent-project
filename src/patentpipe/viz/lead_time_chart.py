@@ -34,7 +34,7 @@ def lead_time(ctx: VizContext) -> list[Path]:
             all_years += years
     years_sorted = sorted(set(all_years))
     ax.set_xlim(years_sorted[0], years_sorted[-1])
-    ax.set_xticks(_year_ticks(years_sorted))
+    ax.set_xticks(_year_ticks(years_sorted, ax))
     ax.yaxis.set_major_locator(MaxNLocator(nbins=5, steps=[1, 2, 5, 10]))
     st.style_axes(ax, grid="y")
     st.axis_note(ax, y_text=("月数（中央値）" if jp else "months (median)"),

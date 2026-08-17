@@ -12,7 +12,10 @@
     year_to: 2025
 
 出力CSV列: company_id, company_name, application_year, publication_year,
-          publication_number, application_number, ipc_primary, is_joint
+          publication_number, application_number, invention_title, ipc_primary, is_joint
+
+※ 発明の名称を入れているのは、**番号だけの一覧では人が読めない**ため。
+  記事を書くときにここから当たりを付ける。
 """
 from __future__ import annotations
 
@@ -27,6 +30,7 @@ _SCHEMA = {
     "publication_year": pl.Int64,
     "publication_number": pl.Utf8,
     "application_number": pl.Utf8,
+    "invention_title": pl.Utf8,
     "ipc_primary": pl.Utf8,
     "is_joint": pl.Boolean,
 }

@@ -175,8 +175,16 @@ def build(
     settings: Settings,
     field_id: str | None = None,
     metrics: list[str] | None = None,
+    companies: list[str] | None = None,
+    extra_filters: dict[str, Any] | None = None,
 ) -> RunProvenance:
-    """現在の設定・データ状態から来歴を組み立てる（run_id を確定させる）。"""
+    """現在の設定・データ状態から来歴を組み立てる（run_id を確定させる）。
+
+    `companies` / `extra_filters` は**検索式アプリ用**の口。
+    アプリの対象は `companies.yaml` の5社ではないので、
+    「実際に何を対象にした図なのか」をここに書けないと来歴が嘘になる。
+    どちらも省略時は従来と完全に同じ（run_id も変わらない）。
+    """
     from .quality import _detect_data_source
 
     dsv = dataset_version(settings)
@@ -193,6 +201,10 @@ def build(
         "portfolio_cagr_years": settings.portfolio_cagr_years,
         "grant_lead_time": dict(settings.grant_lead_time),
     }
+    # 検索式など追加の絞り込みは filters に載せる（＝run_id に効く）。
+    # 空のときは何も足さないので、従来経路の run_id はビット単位で不変。
+    if extra_filters:
+        filters.update(extra_filters)
     generated_at = _now()
     key = json.dumps(
         {"d": dsv, "f": filters, "t": generated_at, "m": metrics or []},
@@ -208,7 +220,8 @@ def build(
         code_version=code_version(),
         config_digest=config_digest(),
         filters=filters,
-        companies=[c.company_id for c in load_companies()],
+        companies=(list(companies) if companies is not None
+                   else [c.company_id for c in load_companies()]),
         metrics=list(metrics or []),
     )
 

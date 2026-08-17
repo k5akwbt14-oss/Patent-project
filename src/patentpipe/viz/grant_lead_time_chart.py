@@ -247,8 +247,8 @@ def _censoring(ctx: VizContext, glt: pl.DataFrame) -> Path | None:
         st.style_axes(ax, grid="y")
         _panel_label(ax, ylab)
 
-    step = 2 if (x_hi - x_lo) > 8 else 1
-    ticks = [y for y in range(x_lo, x_hi + 1) if (y - x_lo) % step == 0]
+    # 年目盛りは軸の実幅から間引く（step固定は53年分の実データで黒帯になった）
+    ticks = st.year_ticks(range(x_lo, x_hi + 1), axes[-1])
     for i, ax in enumerate(axes):
         ax.set_xticks(ticks)
         if i < len(axes) - 1:

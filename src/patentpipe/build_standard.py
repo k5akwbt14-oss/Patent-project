@@ -799,6 +799,412 @@ def build_biblog(settings: Settings, reuse_routed: bool = False) -> int:
     return sum(result.values())
 
 
+# ---------------------------------------------------------------------------
+# 技術分類の穴埋め（07 サーチマスタ / 06 送付済IPC）— 2018年以降のIPCはここにしかない
+# ---------------------------------------------------------------------------
+# 整理標準化(ISO)由来のIPCは2019-09で切れ、実際の付与は2017年分まで
+# （`data/inventory/cutoff_2019_diagnosis.md`）。全IPC系グラフが2017年で止まる
+# 「最大の壁」の正体はデータ欠如ではなく**この2ファイルの取り込み未実装**だった。
+#
+# 実測（2026-08-17、先頭30万行サンプリング）:
+#   07/upd_search_mstr.tsv            21,639,755行。app_num は**四法1桁+西暦出願番号10桁**
+#   07/upd_search_mstr_search_ipc.tsv 99,593,325行。ipc は「版コード1桁+空白詰めコード」
+#                                     （例 '4C22B   9/18' → 版4 / C22B9/18）。
+#                                     ★先頭が数字でない行に備えて版の剥がしは数字始まりに限る
+#   07/upd_search_mstr_f_term.tsv     374,104,373行。f_term は '5G064CA01' 形式
+#   06/upd_dsptch_fin_ipc.tsv         61,915,299行。ipc に版コードは**付かない**
+#                                     （'C09K  11/08' と英字始まり）。first_class_flg F=筆頭/L=副。
+#                                     doc_key_num は基本 11桁（四法+出願番号）で、
+#                                     出願番号が無いときだけ公報番号が入る → 11桁数字以外は除外
+#   ★文字コードは **UTF-8**。「07はcp932」という事前情報があったが、cp932で読むと
+#     invent_title が「繧ｭ繝ｳ…」に化けた＝実体はUTF-8（tar_reader の既定のままでよい）
+#
+# ## 書き込み先はマスターへ**新ファイルとして追記**する
+# 既存の取り込み（applications/biblog）は staging に置いて統合フェーズに任せるが、
+# `merge_table_year` はパーティションの data.parquet を**丸ごと書き換える**。
+# 数日かけて作った本体を1回のバグで壊せる経路なので、ここでは使わない。
+#   1. staging/_std07・_std06 に中間Parquetを作る（tar は1回しか解凍しない）
+#   2. 年ごとに主キーで一意化し、**既存ファイルには無い行だけ**を
+#      `application_year=YYYY/std07_search.parquet`（06は std06_dsptch.parquet）へ書く
+# 既存の data.parquet は読むだけ。読み手（`views._scan`）は `**/*.parquet` を
+# まとめて読むので、ファイルが増えても追加の配管は要らない。
+
+SEARCH_ARCHIVE = "07.tar.gz"
+SEARCH_MEMBERS = {
+    "mstr": "07/upd_search_mstr.tsv",
+    "search_ipc": "07/upd_search_mstr_search_ipc.tsv",
+    "f_term": "07/upd_search_mstr_f_term.tsv",
+}
+DSPTCH_IPC = ("06.tar.gz", "06/upd_dsptch_fin_ipc.tsv")
+
+# classifications の主キー（schema.py と同じ並び）。一意化と anti-join の鍵
+CLS_KEYS = ("law_cd", "application_number", "scheme", "code", "kind")
+
+# マスターのパーティションに**追記する**ファイル名。data.parquet と衝突させない。
+# 再実行はこのファイルを自分で書き直すだけ（既存ファイルは読むだけ）なので冪等
+CLS_FILENAMES = {"std:07": "std07_search.parquet", "std:06": "std06_dsptch.parquet"}
+
+
+def _cls_root(settings: Settings, tag: str) -> Path:
+    """07/06 の中間Parquet置き場（`_std` と同じ流儀で staging の下）。"""
+    return staging_dir(settings) / f"_std{tag}"
+
+
+class _ColumnBuffer:
+    """列指向で貯めて連番Parquetへ吐く（`_ArticleRouter` の単票版）。
+
+    行dictのリストで持つと管理領域だけでGB級になる（biblog と同じ理由）。
+    全列 Utf8 固定も同じ理由（全null列が Null 型になると後で結合が落ちる）。
+    """
+
+    def __init__(self, dest: Path, columns: tuple[str, ...]) -> None:
+        self.dest = dest
+        self.columns = columns
+        self.buf: dict[str, list] = {c: [] for c in columns}
+        self.parts = 0
+        self.written = 0
+
+    def add(self, values: tuple) -> None:
+        for c, v in zip(self.columns, values):
+            self.buf[c].append(v)
+        if len(self.buf[self.columns[0]]) >= PART_ROWS:
+            self.flush()
+
+    def flush(self) -> None:
+        n = len(self.buf[self.columns[0]])
+        if not n:
+            return
+        df = pl.DataFrame(self.buf, schema={c: pl.Utf8 for c in self.columns})
+        self.dest.mkdir(parents=True, exist_ok=True)
+        self.parts += 1
+        df.write_parquet(self.dest / f"{self.parts:05d}.parquet", compression="zstd")
+        self.written += n
+        self.buf = {c: [] for c in self.columns}
+
+    def close(self) -> int:
+        self.flush()
+        return self.written
+
+
+def _route_search_mstr(settings: Settings, arc: Path) -> dict[str, int]:
+    """第1段。07 を1回の通しで読み、3ファイルを中間Parquetへ落とす。
+
+    isn→出願番号の解決（join）はここではしない。gz はシークできないので、
+    このパスの仕事は「必要な列を SSD に置くこと」だけに絞る。
+    """
+    root = _cls_root(settings, "07")
+    # 前回の中途半端な断片を残さない（_route_articles と同じ理由）
+    shutil.rmtree(root, ignore_errors=True)
+
+    columns = {
+        "mstr": ("isn", "law_cd", "application_number"),
+        "search_ipc": ("isn", "ipc"),
+        "f_term": ("isn", "f_term"),
+    }
+    wanted = {member: key for key, member in SEARCH_MEMBERS.items()}
+    written: dict[str, int] = {}
+
+    for mem, fh in tr.iter_selected(arc, list(wanted)):
+        key = wanted[mem.name]
+        w = _ColumnBuffer(root / key, columns[key])
+        seen = dropped = 0
+        t0 = time.time()
+        for row in tr.iter_rows(fh):
+            seen += 1
+            if seen % PROGRESS_EVERY == 0:
+                el = time.time() - t0
+                print(f"    {mem.stem}: {seen:,} 行  {el / 60:,.1f}分  "
+                      f"{seen / max(el, 1e-9) / 1000:,.0f}k行/s", flush=True)
+            isn = _blank_to_none(row.get("isn"))
+            if key == "mstr":
+                # ★削除フラグの値は実測（0=生きている）。_is_deleted と同じ判定を使う
+                if _is_deleted(row.get("del_flg")):
+                    dropped += 1
+                    continue
+                app = _blank_to_none(row.get("app_num"))
+                # app_num は四法1桁+出願番号10桁の連結（実測30万行すべて11桁）
+                if not isn or not app or len(app) != 11 or not app.isdigit():
+                    dropped += 1
+                    continue
+                w.add((isn, app[0], app[1:]))
+            else:
+                code = _blank_to_none(row.get("ipc" if key == "search_ipc" else "f_term"))
+                if not isn or not code:
+                    dropped += 1     # 分類欄が空の行が実在する（search_ipc で実測2.3%）
+                    continue
+                w.add((isn, code))
+        written[key] = w.close()
+        print(f"    {mem.stem:<34} {written[key]:>12,} 行"
+              f"（除外 {dropped:,}） {(time.time() - t0) / 60:,.1f}分", flush=True)
+    missing = [k for k in columns if k not in written]
+    if missing:
+        raise FileNotFoundError(f"{arc.name} に見つからないメンバー: {missing}")
+    return written
+
+
+def _search_isn_map(root: Path) -> pl.DataFrame:
+    """isn → (law_cd, application_number, application_year) の対応表（常駐）。
+
+    21.6M行×4列で数百MB。isn は10桁数字なので Int64 に落として結合を軽くする。
+    """
+    files = _article_files(root, "mstr")
+    if not files:
+        raise FileNotFoundError(
+            f"07 の search_mstr が無い: {root / 'mstr'}。"
+            "先に第1段（_route_search_mstr）を通すこと"
+        )
+    return (pl.scan_parquet(files)
+              .select(pl.col("isn").cast(pl.Int64, strict=False),
+                      pl.col("law_cd"), pl.col("application_number"))
+              .drop_nulls("isn")
+              .unique(subset=["isn"], keep="last")
+              .with_columns(_year_expr())
+              .collect())
+
+
+def _conform_cls(df: pl.DataFrame) -> pl.DataFrame:
+    """classifications のスキーマ（列名・順序・型）に合わせる。
+
+    ★`_conform` と違い COL_IMAGE を**残さない**。ここの出力は統合フェーズを
+    通らずマスターへ直接足すので、スキーマ外の列を持ち込んではいけない。
+    """
+    want = {c.name: c.dtype for c in sch.get("classifications").columns}
+    for col, dtype in want.items():
+        if col not in df.columns:
+            df = df.with_columns(pl.lit(None, dtype=dtype).alias(col))
+        else:
+            df = df.with_columns(pl.col(col).cast(dtype, strict=False))
+    return df.select(list(want))
+
+
+def _stage_search_join(settings: Settings, root: Path, key: str,
+                       isn_map: pl.DataFrame) -> int:
+    """第2段。中間Parquetを isn で出願番号に解決し、年別の断片へ書く。"""
+    files = _article_files(root, key)
+    out_root = root / "out"
+    total = 0
+
+    if key == "search_ipc":
+        s = pl.col("ipc")
+        digit_head = s.str.contains(r"^\d")
+        exprs = [
+            # 版コードは**数字始まりのときだけ**剥がす（実測では全行数字始まりだが、
+            # 英字始まりが来たら版無しとみなして黙って壊さない）
+            pl.when(digit_head).then(s.str.slice(0, 1)).otherwise(None).alias("version"),
+            pl.when(digit_head).then(s.str.slice(1)).otherwise(s)
+              .str.replace_all(" ", "").alias("code"),   # 空白詰めを剥がして既存の形式に揃える
+            pl.lit("ipc").alias("scheme"),
+        ]
+    else:
+        exprs = [
+            pl.lit(None, dtype=pl.Utf8).alias("version"),
+            pl.col("f_term").str.replace_all(" ", "").alias("code"),
+            pl.lit("fterm").alias("scheme"),
+        ]
+
+    for seq, chunk in enumerate(_chunks(files, CHUNK_PARTS), 1):
+        df = (pl.read_parquet(chunk)
+                .with_columns(pl.col("isn").cast(pl.Int64, strict=False))
+                .join(isn_map, on="isn", how="inner")
+                .with_columns(*exprs)
+                .with_columns(
+                    pl.lit("search").alias("kind"),
+                    # 検索IPCに筆頭の概念は無い。整理標準化の search 行（実測 false）に揃える
+                    pl.lit(False).alias("is_primary"),
+                    pl.lit("tsv").alias("profile"),
+                    pl.lit("std:07").alias("source"),
+                    pl.lit(SNAPSHOT_DATE).alias("ingested_at"),
+                )
+                # 同じコードが版違い・分冊識別記号違いで並ぶ（実測: 同一isnに
+                # '4C22B 9/18' が3行）。剥がした後は同じ行なので、ここで先に潰す
+                .unique(subset=list(CLS_KEYS)))
+        df = _conform_cls(df)
+        for (year,), part in df.group_by(["application_year"]):
+            y = "unknown" if year is None else str(year)
+            d = out_root / f"year={y}"
+            d.mkdir(parents=True, exist_ok=True)
+            part.write_parquet(d / f"{key}__{seq:04d}.parquet", compression="zstd")
+        total += df.height
+        print(f"    {key} {min(seq * CHUNK_PARTS, len(files))}/{len(files)} ファイル  "
+              f"{total:,} 行", flush=True)
+    return total
+
+
+def _route_dsptch_ipc(settings: Settings, arc: Path, member: str) -> int:
+    """06 送付済IPC。isn の橋渡しが要らないので、1回の通しで年別断片まで作る。"""
+    root = _cls_root(settings, "06")
+    shutil.rmtree(root, ignore_errors=True)
+    out_root = root / "out"
+
+    columns = ("doc_key_num", "ipc", "first_class_flg", "ipc_pub_dt")
+    buf: dict[str, list] = {c: [] for c in columns}
+    part = total = seen = deleted = dropped = 0
+    t0 = time.time()
+
+    def flush() -> None:
+        nonlocal buf, part, total
+        n = len(buf["doc_key_num"])
+        if not n:
+            return
+        part += 1
+        df = (pl.DataFrame(buf, schema={c: pl.Utf8 for c in columns})
+                .with_columns(
+                    pl.col("doc_key_num").str.slice(0, 1).alias("law_cd"),
+                    pl.col("doc_key_num").str.slice(1).alias("application_number"),
+                    pl.col("ipc").str.replace_all(" ", "").alias("code"),
+                    pl.lit("ipc").alias("scheme"),
+                    pl.lit("dispatched").alias("kind"),
+                    # F=筆頭 / L=副（実測30万行で F 48% / L 52%。他の値は無かった）
+                    (pl.col("first_class_flg") == "F").alias("is_primary"),
+                    # 版そのものの列は無いが、IPC版の発効日が入っている（IPC8=20060101）
+                    pl.col("ipc_pub_dt").alias("version"),
+                    pl.lit("tsv").alias("profile"),
+                    pl.lit("std:06").alias("source"),
+                    pl.lit(SNAPSHOT_DATE).alias("ingested_at"),
+                )
+                .with_columns(_year_expr()))
+        df = _conform_cls(df)
+        for (year,), sub in df.group_by(["application_year"]):
+            y = "unknown" if year is None else str(year)
+            d = out_root / f"year={y}"
+            d.mkdir(parents=True, exist_ok=True)
+            sub.write_parquet(d / f"dsptch__{part:05d}.parquet", compression="zstd")
+        total += n
+        buf = {c: [] for c in columns}
+
+    with tr.open_member(arc, member) as fh:
+        for row in tr.iter_rows(fh):
+            seen += 1
+            if seen % PROGRESS_EVERY == 0:
+                el = time.time() - t0
+                print(f"    {seen:,} 行  {el / 60:,.1f}分  "
+                      f"{seen / max(el, 1e-9) / 1000:,.0f}k行/s", flush=True)
+            if _is_deleted(row.get("del_flg")):
+                deleted += 1
+                continue
+            key_num = _blank_to_none(row.get("doc_key_num"))
+            code = _blank_to_none(row.get("ipc"))
+            # ★doc_key_num は出願番号が空のときだけ公報番号になる（11桁数字でない）。
+            #   公報番号キーの行は出願に紐づけられないので**数えて捨てる**
+            if not code or not key_num or len(key_num) != 11 or not key_num.isdigit():
+                dropped += 1
+                continue
+            for c, v in zip(columns, (key_num, code,
+                                      _blank_to_none(row.get("first_class_flg")),
+                                      _blank_to_none(row.get("ipc_pub_dt")))):
+                buf[c].append(v)
+            if len(buf["doc_key_num"]) >= PART_ROWS:
+                flush()
+    flush()
+    print(f"    読了 {seen:,} 行 / 採用 {total:,} 行"
+          f"（削除済み {deleted:,} / 公報番号キー・欄空き {dropped:,} 除外）"
+          f"  {(time.time() - t0) / 60:,.1f}分", flush=True)
+    return total
+
+
+def _append_cls_to_master(settings: Settings, out_root: Path, filename: str,
+                          years: set[str] | None = None) -> dict[str, int]:
+    """年別断片を主キーで一意化し、マスターへ**新ファイルとして**追記する。
+
+    ★既存ファイル（data.parquet ほか）は**読むだけ**。同じ主キーの行は
+      anti-join で落とし、残りだけを `filename` に書く。`filename` 自身は
+      再実行のたびに全体を作り直すので冪等（tmp→replace で半端を残さない）。
+    """
+    result: dict[str, int] = {}
+    year_dirs = sorted(p for p in out_root.glob("year=*") if p.is_dir())
+    for ydir in year_dirs:
+        y = ydir.name.split("=", 1)[1]
+        if years is not None and y not in years:
+            continue
+        lf = (pl.scan_parquet(ydir / "*.parquet")
+                # 断片間の重複を主キーで潰す。is_primary は「どこかで筆頭なら筆頭」
+                # （06 は同じコードが F と L の両方で来る）。version は min で決定的に
+                .group_by(list(CLS_KEYS))
+                .agg(pl.col("is_primary").max(),
+                     pl.col("version").min(),
+                     pl.col("application_year").min(),
+                     pl.col("profile").min(),
+                     pl.col("source").min(),
+                     pl.col("ingested_at").min()))
+
+        dest_dir = sch.table_dir(settings.ssd_work, "classifications") / f"application_year={y}"
+        existing = [f for f in dest_dir.glob("*.parquet")
+                    if f.name != filename] if dest_dir.exists() else []
+        if existing:
+            lf = lf.join(pl.scan_parquet(existing).select(list(CLS_KEYS)),
+                         on=list(CLS_KEYS), how="anti")
+
+        cols = [c.name for c in sch.get("classifications").columns]
+        lf = lf.select(cols)
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        tmp = dest_dir / (filename + ".tmp")
+        try:
+            lf.sink_parquet(tmp, compression="zstd")
+        except Exception:   # ストリーミングで書けない構成のときだけ従来経路へ
+            lf.collect().write_parquet(tmp, compression="zstd")
+        tmp.replace(dest_dir / filename)
+        n = pl.scan_parquet(dest_dir / filename).select(pl.len()).collect().item()
+        result[y] = n
+    return result
+
+
+def build_search_classifications(settings: Settings, reuse_staged: bool = False,
+                                 years: set[str] | None = None) -> int:
+    """07 サーチマスタ → classifications（検索IPC + Fターム。2018年以降の主戦力）。
+
+    `reuse_staged=True` なら第1・2段（解凍28GB・数時間）を飛ばして、
+    既にある年別断片からマスターへの追記だけやり直す。
+    """
+    arc = find_archive(settings, SEARCH_ARCHIVE)
+    if arc is None:
+        raise FileNotFoundError(f"{SEARCH_ARCHIVE} が見つかりません")
+
+    root = _cls_root(settings, "07")
+    out_root = root / "out"
+    if reuse_staged and any(out_root.glob("year=*/*.parquet")):
+        print("  [1-2/3] 年別断片を再利用（解凍と結合を飛ばす）", flush=True)
+    else:
+        print("  [1/3] 07 を中間Parquetへ振り分け（解凍1回・約28GB）", flush=True)
+        _route_search_mstr(settings, arc)
+        print("  [2/3] isn を出願番号に解決して年別断片へ", flush=True)
+        isn_map = _search_isn_map(root)
+        print(f"    isn対応表 {isn_map.height:,} 件", flush=True)
+        _stage_search_join(settings, root, "search_ipc", isn_map)
+        _stage_search_join(settings, root, "f_term", isn_map)
+        del isn_map
+
+    print("  [3/3] マスターへ追記（既存ファイルは読むだけ）", flush=True)
+    result = _append_cls_to_master(settings, out_root,
+                                   CLS_FILENAMES["std:07"], years)
+    n = sum(result.values())
+    print(f"    {len(result)} パーティション / {n:,} 行", flush=True)
+    return n
+
+
+def build_dispatched_ipc(settings: Settings, reuse_staged: bool = False,
+                         years: set[str] | None = None) -> int:
+    """06 送付済IPC → classifications（kind=dispatched、筆頭フラグ付き）。"""
+    arc_name, member = DSPTCH_IPC
+    arc = find_archive(settings, arc_name)
+    if arc is None:
+        raise FileNotFoundError(f"{arc_name} が見つかりません")
+
+    root = _cls_root(settings, "06")
+    out_root = root / "out"
+    if reuse_staged and any(out_root.glob("year=*/*.parquet")):
+        print("  [1/2] 年別断片を再利用（解凍を飛ばす）", flush=True)
+    else:
+        print(f"  [1/2] {member} を年別断片へ", flush=True)
+        _route_dsptch_ipc(settings, arc, member)
+
+    print("  [2/2] マスターへ追記（既存ファイルは読むだけ）", flush=True)
+    result = _append_cls_to_master(settings, out_root,
+                                   CLS_FILENAMES["std:06"], years)
+    n = sum(result.values())
+    print(f"    {len(result)} パーティション / {n:,} 行", flush=True)
+    return n
+
+
 # --- 引用・権利者・審判 -------------------------------------------------------
 # ★出願番号の形式がファイルごとに違う（実測）。ここを外すと1件も突き合わない
 #   08: "12000005267" = **四法コード1桁 + 出願番号10桁**の連結
@@ -966,6 +1372,10 @@ def build(settings: Settings, what: Iterable[str] = ("applicant_master",)) -> di
         "citations": lambda st: build_side_table(st, "citations"),
         "right_persons": lambda st: build_side_table(st, "right_persons"),
         "appeals": lambda st: build_side_table(st, "appeals"),
+        # ★この2つは staging→統合を通らず、マスターへ**新ファイルとして**直接追記する
+        #   （2018年以降のIPC/Fターム。理由は各関数と節コメントに）
+        "search_classifications": build_search_classifications,
+        "dispatched_ipc": build_dispatched_ipc,
     }
     for target in what:
         fn = handlers.get(target)

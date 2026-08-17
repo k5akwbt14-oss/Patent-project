@@ -57,11 +57,17 @@ def portfolio(ctx: VizContext) -> list[Path]:
     norm = mcolors.Normalize(vmin=1.0 - dev, vmax=1.0 + dev)
 
     nrow, ncol = len(companies), len(tech_codes)
-    cell_w, cell_h, pad_b = st.HEAT_CELL_W, st.HEAT_CELL_H, 0.80  # 列ラベルは1行
+    cell_w, cell_h = st.HEAT_CELL_W, st.HEAT_CELL_H
+    # 分野名は長い（今後さらに増える）。セル幅に収まるよう折り返し、
+    # 行数ぶんだけ下余白を足してフッターと衝突させない。
+    col_labels = [st.wrap_cjk(t, max_pt=(cell_w - 0.12) * 72.0, fontsize=9.0)
+                  for t in tech_labels]
+    label_rows = max(l.count("\n") + 1 for l in col_labels) if col_labels else 1
+    pad_b = 0.80 + 0.18 * (label_rows - 1)
     fig, ax = st.page(height=st.PAD_T + nrow * cell_h + pad_b,
                       plot_w=ncol * cell_w, pad_b=pad_b)
     st.draw_heatmap(
-        ax, mat, [ctx.label(c, id2name.get(c, c)) for c in companies], tech_labels,
+        ax, mat, [ctx.label(c, id2name.get(c, c)) for c in companies], col_labels,
         cmap=st.DIVERGING, norm=norm, fmt=lambda v: f"{v:.2f}",
     )
     st.color_key(

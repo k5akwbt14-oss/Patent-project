@@ -125,11 +125,27 @@ def _company_order() -> tuple[str, ...]:
 
 
 _fallback_order: list[str] = []
+_explicit_order: tuple[str, ...] = ()
+
+
+def set_company_order(ids) -> None:
+    """この描画で使う系列の並びを**明示的に**決める（検索式アプリ用）。
+
+    companies.yaml の5社でスロット0〜4が埋まっているので、任意の会社を
+    分析すると6社目以降が灰色(`OTHER`)に落ちる。しかもフォールバックは
+    初出順の**プロセス内グローバル**なので、式を変えるたびに色が入れ替わる。
+    アプリは毎回この関数で並びを宣言し、色を系列に固定する。
+
+    `set_company_order([])` で従来（companies.yaml基準）に戻る。
+    """
+    global _explicit_order
+    _explicit_order = tuple(ids)
+    _fallback_order.clear()
 
 
 def company_slot(company_id: str) -> int:
     """企業IDに固定のスロット番号を返す（設定ファイルの並び順が基準）。"""
-    order = _company_order()
+    order = _explicit_order or _company_order()
     if company_id in order:
         return order.index(company_id)
     if company_id not in _fallback_order:
@@ -297,6 +313,11 @@ def set_stamp(text: str) -> None:
     _STAMP = text or ""
 
 
+def _text_width_pt(s: str, fontsize: float) -> float:
+    """テキスト幅の概算（全角≒fontsize pt / 半角≒その半分）。"""
+    return sum(fontsize if ord(c) > 0x2E80 else fontsize * 0.52 for c in s)
+
+
 def _fit_lines(text: str, max_pt: float, fontsize: float, max_lines: int = 2) -> list[str]:
     """注記を版面幅に収まる行へ分ける（全角≒fontsize pt / 半角≒その半分で概算）。
 
@@ -304,7 +325,7 @@ def _fit_lines(text: str, max_pt: float, fontsize: float, max_lines: int = 2) ->
     区切り「 ・ 」を優先して折り、それでも入らない最終行だけ省略記号で切る。
     """
     def width(s: str) -> float:
-        return sum(fontsize if ord(c) > 0x2E80 else fontsize * 0.52 for c in s)
+        return _text_width_pt(s, fontsize)
 
     if width(text) <= max_pt:
         return [text]
@@ -329,10 +350,14 @@ def _fit_lines(text: str, max_pt: float, fontsize: float, max_lines: int = 2) ->
     return lines
 
 
-def footer(fig, text: str) -> None:
+def footer(fig, text: str, max_lines: int = 2) -> None:
     """対象範囲・読み方の注記。左下・muted・8pt で固定。
 
     幅に収まらない場合は2行へ折り返す（1行目を上げ、2行目を既定位置に置く）。
+    `max_lines` を増やすと行数を伸ばせる（記事図版は「母集団＋n＋分母の性質」を
+    必ず載せる契約なので3行要ることがある）。行は下から 0.13inch 間隔で積むので、
+    3行なら下端から 0.50inch まで使う。**版面の `pad_b` がそれ未満だと
+    x目盛りラベルと衝突する**ので、増やす側が余白も確保すること。
     来歴スタンプ(set_stamp)があれば、フッターより一段下の右端に小さく置く。
     フッターと同じ行に置くと x軸の単位注記(axis_note)と衝突するため、行を分ける。
     版面の高さは変えない（PAD_B の余白内に収める）。
@@ -342,13 +367,90 @@ def footer(fig, text: str) -> None:
     # 右端は x軸の単位注記(axis_note)の指定席。ここへ食い込ませない
     # （同じベースラインに置かれるため、長い注記と必ず重なる）。
     max_pt = (p["width"] - p["pad_l"] - PAD_R) * 72.0 * (1.0 - _RIGHT_RESERVE)
-    lines = _fit_lines(text, max_pt, fontsize=8)
+    lines = _fit_lines(text, max_pt, fontsize=8, max_lines=max_lines)
     for i, line in enumerate(reversed(lines)):
         y = (FOOT_Y + i * 0.13) / p["height"]
         fig.text(x, y, line, ha="left", va="baseline", fontsize=8, color=INK_MUTED)
     if _STAMP:
         fig.text((p["width"] - PAD_R) / p["width"], STAMP_Y / p["height"], _STAMP,
                  ha="right", va="baseline", fontsize=7, color=INK_MUTED)
+
+
+def year_ticks(years, ax=None, label_pt: float = 9.0) -> list[int]:
+    """年軸の目盛りを**軸の実幅とラベル寸法**から決める（全chart共通の規則）。
+
+    かつては step 固定(2年刻み)で、15年前後の窓では読めたが、53年分の実データでは
+    27本の4桁ラベルが密着して**黒い帯**になった（実際になった）。
+    - 軸幅から置けるラベル本数の上限を求め、1/2/5/10…のキリのよい刻みへ丸める
+    - 刻みの起点もキリのよい年（刻みの倍数）に合わせる
+    - 最終年は必ず出す（直近の値を読むのが主目的）。直前の目盛りと近すぎて
+      重なるときだけ直前を落とす
+    ax を渡すとそのAxesの実幅で計算する。省略時は単票の既定プロット幅。
+    """
+    ys = sorted({int(y) for y in years})
+    if len(ys) < 2:
+        return ys
+    span = ys[-1] - ys[0]
+    if ax is not None:
+        w_in = ax.get_position().width * ax.figure.get_figwidth()
+    else:
+        w_in = PAGE_W - PAD_L - PAD_R - RAIL
+    # '2025' 級の4桁ラベル幅 + 最低の空き。これ以上詰めると帯に見え始める
+    slot_pt = 4 * label_pt * 0.62 + 14.0
+    max_labels = max(int(w_in * 72.0 / slot_pt), 2)
+    step = next((s for s in (1, 2, 5, 10, 20, 25, 50) if span // s + 1 <= max_labels), 100)
+    start = ys[0] + (-ys[0]) % step  # キリのよい年から刻む（1973→1975など）
+    ticks = [y for y in range(start, ys[-1] + 1, step)]
+    if not ticks or ticks[-1] != ys[-1]:
+        pt_per_year = w_in * 72.0 / span
+        if ticks and (ys[-1] - ticks[-1]) * pt_per_year < slot_pt:
+            ticks.pop()
+        ticks.append(ys[-1])
+    return ticks
+
+
+def wrap_cjk(text: str, max_pt: float, fontsize: float = 9.0, max_lines: int = 3) -> str:
+    """カテゴリ軸の長いラベルを幅に収まるよう折り返す（「・」優先、最後は文字単位）。
+
+    分野名などは今後もっと長い名前が増える前提。隣のラベルに食い込ませない。
+    """
+    if _text_width_pt(text, fontsize) <= max_pt:
+        return text
+    lines: list[str] = []
+    current = ""
+    # 「・」の区切りを保ったまま折る（区切り記号は前の行末に残す）
+    parts: list[str] = []
+    buf = ""
+    for ch in text:
+        buf += ch
+        if ch == "・":
+            parts.append(buf)
+            buf = ""
+    if buf:
+        parts.append(buf)
+    for part in parts:
+        cand = current + part
+        if _text_width_pt(cand, fontsize) <= max_pt or not current:
+            current = cand
+        else:
+            lines.append(current)
+            current = part
+    if current:
+        lines.append(current)
+    # 区切りが無い/1区切りが長すぎる場合は文字単位で折る
+    fixed: list[str] = []
+    for line in lines:
+        while _text_width_pt(line, fontsize) > max_pt and len(line) > 1:
+            n = len(line)
+            while n > 1 and _text_width_pt(line[:n], fontsize) > max_pt:
+                n -= 1
+            fixed.append(line[:n])
+            line = line[n:]
+        fixed.append(line)
+    if len(fixed) > max_lines:
+        fixed = fixed[:max_lines]
+        fixed[-1] = fixed[-1][:-1] + "…"
+    return "\n".join(fixed)
 
 
 def axis_note(ax, y_text: str = "", x_text: str = "") -> None:
@@ -386,7 +488,7 @@ def percent_axis(ax, which: str = "y", decimals: int = 0) -> None:
 
 # ---- 右レールへの直接ラベル ---------------------------------------------
 def rail_labels(ax, entries: list[tuple[float, str, str]], fontsize: float = 9.5,
-                min_gap_pt: float = 13.0) -> None:
+                min_gap_pt: float = 15.0) -> None:
     """線の終点から右レールへ直接ラベル（凡例箱を廃してレールに逃がす）。
 
     entries : [(y値, ラベル, 系列色), ...]
@@ -589,3 +691,73 @@ def save(fig, path: Path, tight: bool = False) -> Path:
         fig.savefig(path, dpi=DPI, facecolor=SURFACE)
     plt.close(fig)
     return path
+
+
+# ---- 記事入稿用の保存（PNG 300dpi + SVG） --------------------------------
+ARTICLE_DPI = 300
+
+
+def save_article(fig, path: Path) -> list[Path]:
+    """記事入稿用に **同じ図を PNG(300dpi) と SVG の2形式**で書き出す。
+
+    確認用の `save()` (160dpi PNG) とは別物。印刷・拡大に耐える解像度と、
+    後から文字を触れるベクタの両方を残す。`path` の拡張子は無視して
+    `<stem>.png` / `<stem>.svg` を作る（呼び出し側が形式を選ばなくてよい）。
+
+    ※`bbox_inches="tight"` は使わない。図ごとに余白が変わって
+      「その場しのぎの出力」に見えるため（このモジュール冒頭の決めごと）。
+    """
+    out: list[Path] = []
+    png = path.with_suffix(".png")
+    fig.savefig(png, dpi=ARTICLE_DPI, facecolor=SURFACE)
+    out.append(png)
+    svg = path.with_suffix(".svg")
+    # SVGの文字をパス化しない（後から編集・検索できるようにする）
+    fig.savefig(svg, format="svg", facecolor=SURFACE,
+                metadata={"Creator": "patentpipe"})
+    out.append(svg)
+    plt.close(fig)
+    return out
+
+
+# ---- 「直近はデータが揃っていない」を図の上で宣言する --------------------
+# 公開まで最長18ヶ月のラグがある。出願年で見ると**直近2年は必ず少なく出る**。
+# ここを実線のまま描くと「出願が減った」に読めてしまう（記事では致命的）。
+INCOMPLETE_YEARS = 2
+INCOMPLETE_FILL = "#ebe9e1"
+INCOMPLETE_HATCH = "////"
+
+
+def incomplete_from(latest_year: int, span: int = INCOMPLETE_YEARS) -> int:
+    """未確定として扱う最初の年。`latest_year` を含めて `span` 年ぶん。"""
+    return latest_year - span + 1
+
+
+def incomplete_band(ax, first_year: int, last_year: int, label: str = "未確定",
+                    label_y: float = 0.97) -> None:
+    """未確定区間に網掛けを敷き、そこに「未確定」と書く。
+
+    区間は `first_year - 0.5` から `last_year + 0.5`（棒・面のセル境界に合わせる）。
+    塗りは薄い地色＋斜線で、系列色と競合させない。
+    """
+    if first_year > last_year:
+        return
+    ax.axvspan(first_year - 0.5, last_year + 0.5, facecolor=INCOMPLETE_FILL,
+               edgecolor=GRID, hatch=INCOMPLETE_HATCH, linewidth=0.0, zorder=0)
+    if label:
+        ax.text((first_year + last_year) / 2.0, label_y, label,
+                transform=ax.get_xaxis_transform(), ha="center", va="top",
+                fontsize=8, color=INK_MUTED, zorder=6)
+
+
+def dim_after(ax, year: int) -> None:
+    """未確定区間の線・面を薄くする（網掛けだけでは実線が目立ちすぎる場合）。
+
+    面グラフには効かないので、折れ線でだけ使う。`year` 以降の点を再描画するのではなく、
+    上から地色を半透明でかぶせて「確定していない」ことを視覚的に落とす。
+    """
+    lo, hi = ax.get_xlim()
+    if year >= hi:
+        return
+    ax.axvspan(max(year - 0.5, lo), hi, facecolor=SURFACE, alpha=0.45,
+               edgecolor="none", zorder=5)

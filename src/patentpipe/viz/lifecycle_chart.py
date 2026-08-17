@@ -113,6 +113,12 @@ def rights_lifecycle_chart(ctx: VizContext) -> list[Path]:
     xmax = rl.get_column("months").max()
     # 系列は「段階」であって企業ではないので、企業色ではなくオーディナル（濃淡）で示す
     c_pub, c_reg = st.ORDINAL_BLUE[2], st.ORDINAL_BLUE[0]
+    # x軸の単位注記は「右列の最下段パネル」に1回だけ置く。ページ最下段（左列）の
+    # パネルに置くと、フッターと同じベースラインの左寄り位置に来て長い注記と潰し合う
+    # （フッターの右側予約はページ右端の注記を想定していて、左列の右端は守れない）。
+    note_idx = max((i for i in range(len(cids))
+                    if st.is_bottom_panel(fig, i) and not st.is_left_panel(fig, i)),
+                   default=None)
     for idx, cid in enumerate(cids):
         ax = axes[idx]
         g = rl.filter(pl.col("company_id") == cid).sort("months")
@@ -137,7 +143,8 @@ def rights_lifecycle_chart(ctx: VizContext) -> list[Path]:
         if not st.is_left_panel(fig, idx):
             ax.set_yticklabels([])
         if st.is_bottom_panel(fig, idx):
-            st.axis_note(ax, x_text=("出願からの経過月数" if jp else "months since filing"))
+            if idx == note_idx:
+                st.axis_note(ax, x_text=("出願からの経過月数" if jp else "months since filing"))
         else:
             ax.set_xticklabels([])
     if free:

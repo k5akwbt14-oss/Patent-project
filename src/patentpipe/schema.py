@@ -121,6 +121,7 @@ S_SEIRI_IPCM = "seiri:ipcm"
 S_STD_01 = "std:01"   # 特許・実用新案の案件
 S_STD_03 = "std:03"   # 申請人登録情報
 S_STD_05 = "std:05"   # 経過・管理・権利者・代理人・移転
+S_STD_06 = "std:06"   # 送付済IPC（公報発行時のIPC。first_class_flg で筆頭が分かる）
 S_STD_07 = "std:07"   # サーチマスタ
 S_STD_08 = "std:08"   # 国内審査官引用
 S_STD_17 = "std:17"   # 共有DB（審判）
@@ -279,7 +280,7 @@ CLASSIFICATIONS = Table(
         _APPNUM, _APPYEAR, _LAW,
         Column("scheme", pl.Utf8, "分類体系 ipc|fi|fterm|facet"),
         Column("code", pl.Utf8, "分類コード（IPCは連結後。例 B23P1/08）"),
-        Column("kind", pl.Utf8, "収録箇所 unexamined|examined|registered|search"),
+        Column("kind", pl.Utf8, "収録箇所 unexamined|examined|registered|search|dispatched"),
         Column("is_primary", pl.Boolean, "筆頭分類か（IPC-classification が '*'）"),
         Column("version", pl.Utf8, "版（IPC版数など）"),
         _PROFILE, _SRC, _INGESTED,
@@ -289,7 +290,8 @@ CLASSIFICATIONS = Table(
         Coverage(S_SEIRI_APPM, *SEIRI, "公開時IPC・公告時IPC"),
         Coverage(S_SEIRI_SEARCHM, *SEIRI, "Fターム・サーチIPC"),
         Coverage(S_SEIRI_IPCM, "2006-01", "2019-09", "IPC第8版への再分類。★BIN7本はISOルート直下"),
-        Coverage(S_STD_07, None, STD_END, "upd_search_mstr_f_term ほか"),
+        Coverage(S_STD_07, None, STD_END, "upd_search_mstr_search_ipc / _f_term（検索IPC・Fターム全量）"),
+        Coverage(S_STD_06, None, STD_END, "upd_dsptch_fin_ipc（送付済IPC。筆頭フラグ付き）"),
     ),
     replace_by_application=True,
 )

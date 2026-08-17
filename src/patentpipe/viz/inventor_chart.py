@@ -22,9 +22,11 @@ import polars as pl
 from . import style as st
 from .registry import VizContext, register_chart
 
-_SEG_COLS = ["rank1_share", "rank2_3_share", "rank4_5_share", "others_share"]
-# 順序付きカテゴリ（上位→下位）。最後の「その他」だけ中立グレーで背景に退かせる。
-_SEG_COLORS = st.ORDINAL_BLUE + [st.MUTED_FILL]
+# 積み上げるのは上位5人ぶんだけ。「その他」(実データで97〜99%)を積むと
+# 主役の上位セグメントが1〜3pxに潰れて図として機能しない（実際にそうなった）。
+# その他は描かず、縦軸を上位シェアのレンジへ絞る。省略した旨はフッターに明記する。
+_SEG_COLS = ["rank1_share", "rank2_3_share", "rank4_5_share"]
+_SEG_COLORS = st.ORDINAL_BLUE  # 順序付きカテゴリ（上位→下位）
 
 
 def _overall(ic: pl.DataFrame) -> pl.DataFrame:
@@ -43,39 +45,45 @@ def inventor_dependence_stacked(ctx: VizContext) -> list[Path]:
 
     companies = ov.get_column("company_id").to_list()
     labels = [ctx.label(c, n) for c, n in zip(companies, ov.get_column("company_name").to_list())]
-    seg_labels = (
-        ["1位", "2〜3位", "4〜5位", "その他"] if jp else ["#1", "#2-3", "#4-5", "others"]
-    )
+    seg_labels = ["1位", "2〜3位", "4〜5位"] if jp else ["#1", "#2-3", "#4-5"]
+
+    segs = [
+        [v if v is not None else 0.0 for v in ov.get_column(col).to_list()]
+        for col in _SEG_COLS
+    ]
+    tops = [sum(col[i] for col in segs) for i in range(len(companies))]  # 上位5人合計
+    ymax = (max(tops) or 0.01) * 1.30  # 縦軸は上位シェアのレンジに絞る（0基線は維持）
 
     fig, ax = st.page(height=5.4)
     bottom = [0.0] * len(companies)
     x = list(range(len(companies)))
-    gap = 0.004  # セグメント間のサーフェス隙間（境界線は引かない）
+    gap = ymax * 0.006  # セグメント間のサーフェス隙間（境界線は引かない）
     # 棒の太さはスロットの半分以下に抑える（Excel既定の極太バーが事務資料感の元）
     width = 0.44
-    for col, lab, color in zip(_SEG_COLS, seg_labels, _SEG_COLORS):
-        vals = [v if v is not None else 0.0 for v in ov.get_column(col).to_list()]
+    for vals, color in zip(segs, _SEG_COLORS):
         drawn = [max(0.0, v - gap) for v in vals]
         ax.bar(x, drawn, bottom=bottom, color=color, width=width, linewidth=0)
         bottom = [b + v for b, v in zip(bottom, vals)]
     # 数値は全セグメントには置かない。話の主役＝「1位」の厚みだけ内側に直接ラベル。
-    r1 = [v if v is not None else 0.0 for v in ov.get_column("rank1_share").to_list()]
+    r1 = segs[0]
     for i, v in enumerate(r1):
-        if v >= 0.05:
-            ax.text(i, v / 2, f"{v * 100:.0f}%", ha="center", va="center",
-                    fontsize=10, fontweight="bold", color=st.INK_ON_FILL)
+        if v >= ymax * 0.16:  # 文字が収まる厚みのときだけ
+            ax.text(i, v / 2, f"{v * 100:.1f}%", ha="center", va="center",
+                    fontsize=9.5, fontweight="bold", color=st.INK_ON_FILL)
     # 上位3人合計（CR3）を棒の上に置く：これが結論の数値
     cr3 = [v if v is not None else 0.0 for v in ov.get_column("cr3").to_list()]
-    for i, v in enumerate(cr3):
-        ax.annotate(f"上位3人 {v * 100:.0f}%" if jp else f"CR3 {v * 100:.0f}%",
-                    (i, v), xytext=(0, 7), textcoords="offset points",
+    for i, (v, top) in enumerate(zip(cr3, tops)):
+        ax.annotate(f"上位3人 {v * 100:.1f}%" if jp else f"CR3 {v * 100:.1f}%",
+                    (i, top), xytext=(0, 7), textcoords="offset points",
                     ha="center", va="bottom", fontsize=9, color=st.INK_SECONDARY)
     ax.set_xlim(-0.62, len(companies) - 0.38)
     ax.set_xticks(x)
     ax.set_xticklabels(labels, fontsize=9.5, color=st.INK_SECONDARY)
-    ax.set_ylim(0, 1)
-    ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0])
-    st.percent_axis(ax, "y")
+    ax.set_ylim(0, ymax)
+    from matplotlib.ticker import MaxNLocator
+
+    ax.yaxis.set_major_locator(MaxNLocator(nbins=5))
+    st.percent_axis(ax, "y", decimals=1 if ymax < 0.1 else 0)
     st.style_axes(ax, grid="y")
     st.axis_note(ax, y_text=("発明者シェア（社内の出願に占める割合）" if jp else "inventor share"))
     st.series_key(fig, list(zip(seg_labels, _SEG_COLORS)),
@@ -84,11 +92,16 @@ def inventor_dependence_stacked(ctx: VizContext) -> list[Path]:
         fig,
         ("企業別 上位発明者への依存度" if jp else "Top-inventor dependence by company")
         + ctx.title_suffix,
-        sub=("最下段（1位）が厚いほど「1人依存」が強い" if jp else ""),
+        sub=("上位5人のシェアだけを拡大表示。最下段（1位）が厚いほど「1人依存」が強い"
+             if jp else "zoomed to the top-5 inventor share"),
     )
+    others = [v if v is not None else 0.0 for v in ov.get_column("others_share").to_list()]
+    o_lo, o_hi = min(others) * 100, max(others) * 100
     st.footer(fig, (
-        f"対象 {len(companies)}社 ・ 個人名は非表示（匿名ランクのみ） ・ 数値はCSV inventor_concentration.csv"
-        if jp else f"{len(companies)} companies, anonymised ranks"
+        f"対象 {len(companies)}社 ・ 縦軸は上位5人のシェアに絞って拡大"
+        f"（残り「その他」{o_lo:.0f}〜{o_hi:.0f}%は省略） ・ "
+        "個人名は非表示（匿名ランクのみ） ・ 数値はCSV inventor_concentration.csv"
+        if jp else f"{len(companies)} companies, axis zoomed to top-5 share, anonymised ranks"
     ))
     p = ctx.fig_dir / "inventor_dependence_stacked.png"
     st.save(fig, p)
