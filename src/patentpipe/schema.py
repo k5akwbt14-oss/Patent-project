@@ -158,8 +158,20 @@ APPLICATIONS = Table(
         Column("claim_count_registered", pl.Int32, "登録時の請求項数"),
         Column("parent_application_number", pl.Utf8, "分割の原出願番号"),
         Column("is_divisional", pl.Boolean, "分割出願か"),
+        # ★★列の意味を取り違えていた（2026-08-17 訂正）。
+        #   仕様書 C0350 / C0360 は別のコード体系:
+        #     final_disposition     = 審査最終処分 (C0360 / 標準データ INDEX 01270)
+        #        A01=登録 / A04=取下 / A05=放棄 / A09=未審査請求みなし取下 / A45=登録料未納却下
+        #     examination_decision  = 査定種別 (C0350) 0=査定無し / 1=登録査定 / 2=拒絶査定
+        #   仕様書は「査定種別は審査段階の識別であり**最終処分とは異なる**」と明記している。
+        #   両者を混同すると登録率が壊れる（実測 26-34% と出たが、決着ベースの正解は 62-71%）
         Column("final_disposition", pl.Utf8,
-               "最終処分コード（登録/拒絶/取下/放棄）。★**登録率の計算に必須**"),
+               "審査最終処分コード（A01=登録 / A09=未審査請求みなし取下 など）。"
+               "★登録率の分母は**決着した案件**に限ること。"
+               "A09（審査請求せず）は各社の22-38%を占め、失敗として数えると率が潰れる"),
+        Column("examination_decision", pl.Utf8,
+               "査定種別（0=査定無し / 1=登録査定 / 2=拒絶査定）。"
+               "★拒絶の判定はこちらを使う。最終処分の A02（拒絶）は実データにほぼ付与されない"),
         Column("final_disposition_date", pl.Date, "査定発送日"),
         Column("kind_of_examination", pl.Utf8, "審査種別"),
         Column("request_for_examination_number", pl.Utf8,

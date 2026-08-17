@@ -81,23 +81,28 @@ def main() -> int:
         print(f"{NG}applications が無い")
         return 1
 
-    matched = applicants.filter(
-        pl.col("applicant_name").is_in([n for v in hits.values() for n in v])
-    ).select("application_number", "law_cd", "applicant_name").unique()
-
-    joined = matched.join(apps, on=["application_number", "law_cd"], how="left")
-    df = joined.collect()
-
+    # ★全件を materialize しない。会社ごとに**集計だけ**を取る。
+    #   最初は join 結果を collect() していて 4GB の確保に失敗した。
+    #   1,629万出願 × 1,840万出願人を展開すれば当然そうなる。
+    #   欲しいのは会社ごとの件数と期間だけなので、集計まで lazy で降ろす
+    app_numbers: dict[str, pl.DataFrame] = {}
     for c in companies:
         got = hits.get(c.company_id, [])
         if not got:
             continue
-        sub = df.filter(pl.col("applicant_name").is_in(got))
-        n = sub.height
-        years = sub.select("application_year").drop_nulls()
-        span = (years.min().item(), years.max().item()) if years.height else (None, None)
-        reg = sub.filter(pl.col("registration_number").is_not_null()).height
-        disp = sub.filter(pl.col("final_disposition").is_not_null()).height
+        nums = (applicants.filter(pl.col("applicant_name").is_in(got))
+                .select("application_number", "law_cd").unique())
+        stats = nums.join(apps, on=["application_number", "law_cd"], how="left").select(
+            pl.len().alias("n"),
+            pl.col("application_year").min().alias("y0"),
+            pl.col("application_year").max().alias("y1"),
+            pl.col("registration_number").is_not_null().sum().alias("reg"),
+            pl.col("final_disposition").is_not_null().sum().alias("disp"),
+        ).collect().to_dicts()[0]
+        app_numbers[c.company_id] = nums.collect()
+
+        n, reg, disp = stats["n"], stats["reg"], stats["disp"]
+        span = (stats["y0"], stats["y1"])
         print(f"\n  【{c.name}】出願 {n:,} 件  期間 {span[0]}–{span[1]}")
         print(f"      {OK if n >= 1000 else WARN}件数推移: {n:,} 件"
               f"{'' if n >= 1000 else '  ← 少ない。時系列グラフが痩せる'}")
@@ -114,7 +119,11 @@ def main() -> int:
         print(f"{NG}classifications が無い")
         problems.append("分類テーブルが無い")
     else:
-        target_apps = df.select("application_number").unique()
+        if not app_numbers:
+            print(f"{NG}対象社の出願が特定できていない")
+            return 1
+        target_apps = pl.concat(list(app_numbers.values())).select(
+            "application_number").unique()
         c2 = (cls.join(target_apps.lazy(), on="application_number", how="inner")
               .group_by("scheme").agg(pl.len().alias("n")).collect())
         if c2.height == 0:

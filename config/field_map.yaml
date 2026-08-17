@@ -148,8 +148,13 @@ seiri_hyojunka:
             claim_count_registered: "number-of-claim-info/number-of-claim-in-registration/text()"
             law: "filing-info/law/text()"
             kind_of_application: "filing-info/kind-of-application/text()"
-            # ★最終処分。登録率の計算に必須なのに、最初のマッピングでは落としていた
-            final_disposition: "detail-of-application/kind-of-final-decision-code/text()"
+            # ★★2026-08-17 訂正: この要素は「査定種別」であって最終処分ではない。
+            #   仕様書（XML編 第II章 項番229 / コード表 C0350）に
+            #   「審査段階における査定の識別であり**最終処分とは異なる**」と明記されている。
+            #   混同したまま登録率を出したら 26-34%（正解は決着ベースで 62-71%）になった
+            examination_decision: "detail-of-application/kind-of-final-decision-code/text()"
+            # 本来の最終処分（コード表 C0360。A01=登録 / A09=未審査請求みなし取下 など）
+            final_disposition: "detail-of-application/disposition-in-exam/kind-of-disposition-in-exam/text()"
             final_disposition_date: "detail-of-application/final-decision-dispatch-date/text()"
             kind_of_examination: "detail-of-application/kind-of-examination/text()"
             examiner_code: "detail-of-application/examiner-code/text()"
@@ -235,7 +240,8 @@ seiri_hyojunka:
             claim_count_registered: "jp:number-of-claim-info/jp:number-of-claim-in-registration/text()"
             law: "jp:law/text()"
             kind_of_application: "application-reference/@appl-type"
-            final_disposition: "jp:detail-of-application/jp:kind-of-final-decision-code/text()"
+            examination_decision: "jp:detail-of-application/jp:kind-of-final-decision-code/text()"
+            final_disposition: "jp:detail-of-application/jp:disposition-in-exam/jp:kind-of-disposition-in-exam/text()"
             final_disposition_date: "jp:detail-of-application/jp:final-decision-dispatch-date/text()"
             kind_of_examination: "jp:detail-of-application/jp:kind-of-examination/text()"
             examiner_code: "jp:detail-of-application/jp:m-staff-code/text()"

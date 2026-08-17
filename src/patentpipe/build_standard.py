@@ -294,7 +294,14 @@ def _write_applications(settings: Settings, lf: pl.LazyFrame) -> int:
         y = "unknown" if year is None else str(year)
         d = staging_dir(settings) / "applications" / f"year={y}"
         d.mkdir(parents=True, exist_ok=True)
-        part.write_parquet(d / f"std__{y}.parquet", compression="zstd")
+        # ★ファイル名に**法コードを必ず入れる**。
+        #   入れていなかったため、実用新案(law=2)の書き出しが直前に書いた
+        #   特許(law=1)の断片を同じ名前で上書きし、**特許1,600万件が消えた**。
+        #   消えなかったのは2026年だけで、その年は実用新案の出願が無かったから。
+        #   断片の名前は「どの入力から来たか」を一意に表すこと
+        law = part.get_column("law_cd").drop_nulls().head(1).to_list()
+        law = law[0] if law else "x"
+        part.write_parquet(d / f"std__law{law}__{y}.parquet", compression="zstd")
         n += part.height
     return n
 

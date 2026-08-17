@@ -165,6 +165,7 @@ def seiri_to_rows(rec: SeiriRecord, image_date: str, image: str) -> dict[str, li
             "parent_application_number": None,
             "is_divisional": None,
             "final_disposition": rec.fields.get("final_disposition"),
+            "examination_decision": rec.fields.get("examination_decision"),
             "final_disposition_date": _date(rec.fields.get("final_disposition_date")),
             "kind_of_examination": rec.fields.get("kind_of_examination"),
             "request_for_examination_number": rec.fields.get("request_for_examination_number"),
@@ -494,10 +495,38 @@ def _ingest_worker(args: tuple) -> tuple[str, dict | None, str | None]:
 # ---------------------------------------------------------------------------
 
 def staged_years(settings: Settings, table: str) -> list[str]:
+    """`year=YYYY` 形式のパーティションだけを返す。
+
+    ★staging には中間作業用のディレクトリも同居する
+      （`_std/aa` `_std/ae` など。`biblog` の記事別振り分け）。
+      `year=` の付かない名前を年として切り出そうとして
+      `list index out of range` で統合が丸ごと止まった。
+    """
     d = staging_dir(settings) / table
     if not d.exists():
         return []
-    return sorted(p.name.split("=", 1)[1] for p in d.iterdir() if p.is_dir())
+    return sorted(p.name.split("=", 1)[1] for p in d.iterdir()
+                  if p.is_dir() and p.name.startswith("year="))
+
+
+def _aligned(lf: pl.LazyFrame, table: str, cols: list[str]) -> pl.LazyFrame:
+    """欲しい列だけを、**無い列はNullで補って**取り出す。
+
+    ★スキーマに列を足すと、それ以前に書いた断片・本体パーティションには
+      その列が無い。素の `.select(cols)` は `ColumnNotFoundError` で落ちるので、
+      **列を1本足すだけで539,053,911行の作り直し**になってしまう。
+      実際 `examination_decision` を足した時に統合が全部落ちた。
+      追記運用では「古い断片と新しいスキーマが混ざる」のが普通の状態なので、
+      ここで吸収する（型はスキーマの宣言に合わせる）。
+    """
+    have = set(lf.collect_schema().names())
+    missing = [c for c in cols if c not in have]
+    if missing:
+        types = {c.name: c.dtype for c in sch.get(table).columns}
+        lf = lf.with_columns(
+            [pl.lit(None, dtype=types.get(c, pl.Utf8)).alias(c) for c in missing]
+        )
+    return lf.select(cols)
 
 
 def merge_table_year(settings: Settings, table: str, year: str) -> int:
@@ -518,14 +547,14 @@ def merge_table_year(settings: Settings, table: str, year: str) -> int:
 
     read_cols = [*cols, COL_IMAGE]
     if any(src.glob("*.parquet")):
-        frames.append(pl.scan_parquet(src / "*.parquet").select(read_cols))
+        frames.append(_aligned(pl.scan_parquet(src / "*.parquet"), table, read_cols))
 
     out_dir = sch.table_dir(settings.ssd_work, table) / f"application_year={year}"
     existing = out_dir / "data.parquet"
     if existing.exists():
         # 既に本体になっている行は「最も古い世代」として扱う。
         # 本体に _image は残していないので、同点時に断片側が勝つよう空文字を置く
-        frames.append(pl.scan_parquet(existing).select(cols)
+        frames.append(_aligned(pl.scan_parquet(existing), table, cols)
                       .with_columns(pl.lit("").alias(COL_IMAGE)))
 
     if not frames:
@@ -708,8 +737,13 @@ def build(
 
 
 def _staged_tables(settings: Settings) -> Iterator[str]:
+    """統合対象のテーブル名。**先頭が `_` のものは作業用なので除く。**
+
+    `_std`（biblog の記事別中間データ）や `_std_tmp` を
+    テーブルとして扱うと `schema.get()` で落ちる。
+    """
     d = staging_dir(settings)
     if d.exists():
         for p in d.iterdir():
-            if p.is_dir():
+            if p.is_dir() and not p.name.startswith("_"):
                 yield p.name
