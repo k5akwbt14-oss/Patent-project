@@ -246,11 +246,13 @@ def g3(ctx) -> FigureResult | None:
     ax_u.set_xticklabels([])
 
     style.axis_note(ax_u, y_text="偏光フィルム（全出願に占める%）")
-    style.axis_note(ax_l, y_text="液晶・有機EL（分類が付いた出願に占める%）", x_text="出願年")
+    style.axis_note(ax_l, y_text="液晶・有機EL（分類が付いた出願に占める%）", x_text="出願年")  # noqa: E501
 
     # 下段の2本の名前は右レールの凡例で（終点は2本が寄るので直接ラベルは重なる）。
     # レールの縦位置は下段パネルの上端に合わせる
-    style.series_key(fig, [("液晶（G02F）", _LCD_COLOR), ("有機EL（H10K）", _OLED_COLOR)],
+    # ★凡例にIPC記号は出さない。読者は記号を知らないので、括弧が邪魔になるだけ。
+    #   どの記号で数えたかは figcaption と warnings に書いてある（2026-08-17）。
+    style.series_key(fig, [("液晶", _LCD_COLOR), ("有機EL", _OLED_COLOR)],
                      top=(p["pad_b"] + panel_h) / H, title="下段の系列")
     style.series_key(fig, [("偏光フィルム", _POL_COLOR)],
                      top=1 - p["pad_t"] / H, title="上段の系列")
@@ -259,7 +261,7 @@ def g3(ctx) -> FigureResult | None:
     # 初版は「上段=偏光フィルムが全出願に占める割合／…」で右端ぎりぎりだった）
     style.header(
         fig, f"{ctx.config.company}｜偏光フィルムの「再浮上」",
-        f"上段=偏光フィルムの割合 ／ 下段=液晶(G02F)と有機EL(H10K)の割合 ／ "
+        f"上段=偏光フィルムの割合 ／ 下段=液晶と有機ELの割合 ／ "
         f"太線=3年移動平均・細線=単年 ／ {y0}–{y_end}年")
 
     n = int(drawn.get_column("company_apps").sum())

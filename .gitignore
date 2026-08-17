@@ -7,8 +7,12 @@ output/
 *.duckdb
 # 生成したサイト。`python scripts/runcap.py scripts/build_site.py` で作り直せる。
 # 記事本文(content/)と図版を作るコード(src/)はGitに載っているので、これは中間物。
-site/
-.wrangler/
+#
+# ★先頭の `/` は必須。`site/` と書くと**どの階層の site ディレクトリにも当たり**、
+#   サイトを生成するコード本体 `src/patentpipe/site/` まで一緒に除外される。
+#   実際に一度それをやって、14ファイルが黙ってコミットから漏れた（2026-08-17）。
+/site/
+/.wrangler/
 
 # ただし受領HDDの原本目録だけは例外的にコミットする。
 # HDDは変換後に保管するため、「何がどこに何年分入っていたか」を再生成する手段が
