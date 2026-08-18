@@ -93,13 +93,18 @@ def _cta_html(cta: dict | None) -> str:
 # ---------------------------------------------------------------------------
 
 def _shell(cfg: SiteConfig, title: str, body: str, depth: int,
-           description: str = "", path: str = "", ogp: str = "") -> str:
+           description: str = "", path: str = "", ogp: str = "",
+           abs_root: bool = False) -> str:
     """全ページ共通の外側。`depth` はサイトルートまでの階層数（相対パス用）。
 
     絶対URLが要る要素（canonical / og:url / og:image）は
     **`base_url` が設定されているときだけ**出す（`site/config.py` の理由）。
+
+    `abs_root=True` はCSS・favicon・ナビのリンクを `/` 始まりで書く。**404専用**。
+    404は `/articles/存在しない/` のような任意の深さのURLで返るので、相対パスだと
+    `assets/style.css` を解決できず**素のHTMLが出る**（配信して初めて分かる事故）。
     """
-    up = "../" * depth
+    up = "/" if abs_root else "../" * depth
     e = lambda s: html.escape(s, quote=True)  # noqa: E731
     head = [f'<meta name="description" content="{e(description)}">' if description else ""]
 
@@ -146,19 +151,41 @@ def _shell(cfg: SiteConfig, title: str, body: str, depth: int,
 <header class="masthead"><div class="wrap">
   <a class="logo" href="{up}">{html.escape(cfg.name)}</a>
   <span class="tag">{html.escape(cfg.tagline)}</span>
-  <nav class="gnav"><a href="{up}">記事一覧</a></nav>
+  <nav class="gnav">
+    <a href="{up}">記事一覧</a>
+    <a class="opt" href="{up}about/">このサイトについて</a>
+    <a class="opt" href="{up}author/">運営者</a>
+  </nav>
 </div></header>
 {body}
 <footer><div class="wrap">
-  <p>出所: 特許庁「特許情報標準データ」「整理標準化データ」。
-     集計はローカルで行い、記事に載せた数字はすべて図の下のCSVから再現できます。</p>
-  <p>本サイトの分析は公開データにもとづく独自の集計であり、取り上げた企業とは関係ありません。
-     投資判断の材料として作成したものではありません。</p>
-  <nav class="fnav">
-    <a href="{up}about/">このサイトについて</a>
-    <a href="{up}privacy/">プライバシーポリシー</a>
-    <a href="{up}contact/">お問い合わせ</a>
-  </nav>
+  <div class="fcols">
+    <div class="fcol">
+      <p class="h">ARTICLES</p>
+      <a href="{up}">記事一覧</a>
+    </div>
+    <div class="fcol">
+      <p class="h">ABOUT</p>
+      <a href="{up}about/">このサイトについて</a>
+      <a href="{up}author/">運営者</a>
+      <a href="{up}contact/">お問い合わせ</a>
+    </div>
+    <div class="fcol">
+      <p class="h">TERMS</p>
+      <a href="{up}privacy/">プライバシーポリシー</a>
+    </div>
+    <div class="fcol">
+      <p class="h">DATA</p>
+      <span>特許庁「特許情報標準データ」</span>
+      <span>特許庁「整理標準化データ」</span>
+      <span>各社の有価証券報告書・決算資料</span>
+    </div>
+  </div>
+  <div class="fine">
+    <p>集計はローカルで行い、記事に載せた数字はすべて図の下のCSVから再現できます。</p>
+    <p>本サイトの分析は公開データにもとづく独自の集計であり、取り上げた企業とは関係ありません。
+       投資判断の材料として作成したものではありません。</p>
+  </div>
   <p class="copy">{html.escape(cfg.name)}{f' ／ {html.escape(cfg.publisher)}' if cfg.publisher else ''}</p>
 </div></footer>
 {analytics}
@@ -183,9 +210,11 @@ def _subject_logo_html(a: Article) -> str:
     """
     if not a.subject_logo or not a.subject_logo_credit:
         return ""
+    # alt は空。直後の <span> に同じ但し書きが見える形で入っているので、
+    # alt にも同文を入れると**読み上げが2回同じ文を読む**。
     return (f'<p class="subjectlogo">'
             f'<img src="{html.escape(a.subject_logo, quote=True)}" '
-            f'alt="{html.escape(a.subject_logo_credit)}" loading="lazy">'
+            f'alt="" loading="lazy">'
             f'<span>{html.escape(a.subject_logo_credit)}</span></p>\n')
 
 
@@ -216,25 +245,95 @@ def _article_html(cfg: SiteConfig, a: Article, ogp: str) -> str:
                   description=a.lead, path=a.url, ogp=ogp)
 
 
+def _sec_head(en: str, ja: str, count: str = "") -> str:
+    """セクションの見出し。**英字を大きく、和文を小さく下に**。
+
+    参照した通販サイト（Alpen Online）がこの形でセクションを立てていた。
+    サイト名が英字になったので、こちらでも同じ作法が使える。
+    `count` は右端に小さく出す補助情報（記事の本数など）。空なら出さない。
+    """
+    c = f'<span class="count">{html.escape(count)}</span>' if count else ""
+    return (f'<div class="sec-head"><h2>'
+            f'<span class="en">{html.escape(en)}</span>'
+            f'<span class="ja">{html.escape(ja)}</span></h2>{c}</div>')
+
+
 def _index_html(cfg: SiteConfig, arts: list[Article], ogp: str) -> str:
-    rows = ""
-    for a in arts:
+    """トップページ。
+
+    構成は「帯 → 名乗り → 記事のカード → 読み方 → 運営者」。
+    記事が1本しかない時期でも間が抜けないように、**先頭の記事だけカードを
+    2列ぶんに広げる**（広い画面のみ。CSS の `.cards .feature`）。
+    """
+    cards = ""
+    for i, a in enumerate(arts):
         thumb = (f'<img class="thumb" src="{a.thumb}" alt="" loading="lazy">'
                  if a.thumb else "")
-        rows += (
-            f'<a class="row" href="{a.url}">{thumb}<div>'
+        cls = "card feature" if i == 0 else "card"
+        cards += (
+            f'<a class="{cls}" href="{a.url}">{thumb}<div class="cbody">'
             f'<p class="label">{html.escape(a.kicker)}</p>'
             f'<h3>{html.escape(a.title)}</h3>'
             f'<p>{html.escape(a.lead[:110])}…</p>'
             f'<p class="meta">{html.escape(a.updated)}</p></div></a>')
-    body = f"""<main><div class="wrap">
+
+    # 帯に出すのは「読者への約束」。通販サイトが送料や返品条件を出している位置。
+    # ★ここに書けるのは**実際にやっていること**だけ。増やすときは中身を先に作ること。
+    strip = ('<div class="strip"><div class="wrap">'
+             '<span>出所は特許庁の公開データ</span>'
+             '<span>図の数字はCSVでそのまま公開</span>'
+             '<span>広告は広告と書く</span>'
+             '</div></div>')
+
+    # 「読み方」は content/pages/about.md の「気をつけていること」と同じ約束。
+    # **片方だけ直すと食い違う**ので、直すときは両方を見ること。
+    points = (
+        '<div class="points">'
+        '<div class="point"><span class="n">01</span><h3>数字を丸めない</h3>'
+        '<p>集計の母集団と件数を、すべての図に書いています。'
+        '図の下のCSVから同じ数字を出せます。</p></div>'
+        '<div class="point"><span class="n">02</span><h3>無いものを無いと書く</h3>'
+        '<p>手元のデータには限界があります。技術分類が付いていない期間は'
+        'グラフを描かず、空白のまま出します。</p></div>'
+        '<div class="point"><span class="n">03</span><h3>推測を事実と混ぜない</h3>'
+        '<p>会社が言っていないことは「言っていない」と書きます。'
+        '二次情報は、そうと分かるように書きます。</p></div>'
+        '</div>')
+
+    author = (
+        '<div class="authorcard">'
+        '<img src="favicon.svg" alt="" width="70" height="70">'
+        '<div>'
+        f'<h3>{html.escape(cfg.publisher)}</h3>'
+        '<p>特許庁が公開しているバルクデータを手元のパソコンで全件集計して、'
+        '図と記事にしています。個人で運営していて、特定の企業・団体からの'
+        '依頼や資金提供は受けていません。</p>'
+        '<p class="more"><a href="author/">運営者について</a></p>'
+        '</div></div>')
+
+    # 記事が1本しかない間は、2列ぶんに広げた1枚が右半分を空けたまま残る。
+    # そのときだけ全幅にする（増えたら自動で通常のグリッドへ戻る）。
+    solo = " solo" if len(arts) == 1 else ""
+
+    body = f"""{strip}
+<main class="home">
+<div class="wrap">
 <section class="hero">
   <h1>{html.escape(cfg.name)}</h1>
   <p>{html.escape(cfg.description)}</p>
 </section>
-<div class="sec-head"><h2>記事</h2><span>{len(arts)}本</span></div>
-<section class="feed">{rows}</section>
-</div></main>"""
+{_sec_head("ARTICLES", "記事", f"全{len(arts)}本")}
+<section class="cards{solo}">{cards}</section>
+</div>
+<section class="band"><div class="wrap">
+{_sec_head("HOW WE READ", "このサイトの読み方")}
+{points}
+</div></section>
+<div class="wrap">
+{_sec_head("ABOUT", "運営者")}
+{author}
+</div>
+</main>"""
     return _shell(cfg, cfg.name, body, depth=0,
                   description=cfg.description, path="", ogp=ogp)
 
@@ -268,7 +367,8 @@ def _404_html(cfg: SiteConfig) -> str:
      <a href="/">記事の一覧</a>から探してください。</p>
 </section>
 </div></main>"""
-    return _shell(cfg, f"ページが見つかりません｜{cfg.name}", body, depth=0)
+    return _shell(cfg, f"ページが見つかりません｜{cfg.name}", body, depth=0,
+                  abs_root=True)
 
 
 # ---------------------------------------------------------------------------

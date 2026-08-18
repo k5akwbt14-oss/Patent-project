@@ -16,6 +16,12 @@ CSSカスタムプロパティを読んで**、この種のメディアが何を
 
 ダークモードは用意しない。図版が明るい地色で焼かれているので、
 ページだけ暗くすると図が白い板として浮く。
+
+2026-08-18 追記: **トップページと共通部分だけ**、通販サイト（Alpen Online /
+store.alpen-group.jp）の見え方に寄せた。借りたのは版面の作法（英字の大見出し＋
+和文の小見出し／全幅の帯でセクションを切る／カードのグリッド＋横長の「すべて見る」）で、
+色も写真の使い方も持ち込んでいない。**記事本文の版面は触っていない**——
+向こうは一覧から商品へ飛ばすための作りで、こちらは長文を読ませる作りだから。
 """
 from __future__ import annotations
 
@@ -24,13 +30,19 @@ from __future__ import annotations
 # `viz/style.py` 側と役割で対応させている。
 INK = "#0f131a"
 INK_SECONDARY = "#596580"
-INK_MUTED = "#8b93a3"
+# ★#8b93a3 から下げた（2026-08-18）。白地で 3.09:1、bg2 の上では 2.80:1 しかなく、
+#   .74rem 前後の小さい文字（図の下のCSVリンク・日付・フッター）が
+#   WCAG AA（4.5:1）に届いていなかった。#6e7789 は白地 4.61:1。
+#   **これ以上明るくしないこと。** 一番効くのが図版リンクなので、薄さは信用に直結する。
+INK_MUTED = "#6e7789"
 LINE = "#dfe3eb"
 BG_SECONDARY = "#f2f4f7"
 ACCENT = "#0049e5"          # リンク・差し色
 ACCENT_HOVER = "#000eb1"
 ATTENTION = "#e62002"       # 警告・欠落
-CONVERSION = "#ed5300"      # 収益導線のボタンだけに使う
+# ★#ed5300 から下げた。白抜き文字で 3.60:1 しかなく、
+#   hover（#c74600 = 4.88:1）の方が読みやすいという逆転が起きていた。
+CONVERSION = "#c74600"      # 収益導線のボタンだけに使う
 MARKER = "#fff7ab"          # 本文中の数字のマーカー
 
 CSS = f"""
@@ -97,16 +109,27 @@ a:hover {{ color: var(--accent-hover); }}
   height: 3.5rem;
 }}
 .masthead .logo {{
-  font-weight: 700; font-size: 1.02rem; letter-spacing: .02em;
-  color: var(--ink); text-decoration: none; white-space: nowrap;
+  /* サイト名は英字のワードマーク（Patent Compass）。差し色の青で置く。
+     通販サイトのロゴ（Alpen Online）と同じ扱いで、ここだけは色を持たせる。 */
+  font-family: var(--font-en); font-weight: 800; font-size: 1.24rem;
+  letter-spacing: .01em;
+  color: var(--accent); text-decoration: none; white-space: nowrap;
 }}
-.masthead .logo:hover {{ color: var(--accent); }}
+.masthead .logo:hover {{ color: var(--accent-hover); }}
 .masthead .tag {{
   font-size: .75rem; color: var(--muted); line-height: 1.4;
   border-left: 1px solid var(--line); padding-left: 1rem;
 }}
-.masthead .gnav {{ margin-left: auto; font-size: .8rem; white-space: nowrap; }}
-.masthead .gnav a {{ text-decoration: none; font-weight: 600; }}
+.masthead .gnav {{
+  margin-left: auto; font-size: .8rem; white-space: nowrap;
+  display: flex; gap: 1.3rem;
+}}
+.masthead .gnav a {{ text-decoration: none; font-weight: 600; color: var(--ink); }}
+.masthead .gnav a:hover {{ color: var(--accent); }}
+@media (max-width: 34rem) {{
+  /* 狭い画面ではロゴと最小限のリンクだけ残す（横に流れて折り返すのを防ぐ） */
+  .masthead .gnav a.opt {{ display: none; }}
+}}
 @media (max-width: 46rem) {{
   .masthead .tag {{ display: none; }}
 }}
@@ -284,6 +307,9 @@ thead th {{
 .ta-right {{ text-align: right; font-variant-numeric: tabular-nums;
              font-family: var(--font-en); white-space: nowrap; }}
 .ta-center {{ text-align: center; white-space: nowrap; }}
+/* markdown.py は左揃えにも `ta-left` を振る。既定と同じ見た目だが、
+   クラスだけあってルールが無い状態にしない（表の揃えを直すときの探し先になる）。 */
+.ta-left {{ text-align: left; }}
 /* 1列目は見出し扱いの短い語が入る（「研究開発費」が2行に割れた）。
    長い語が来たときは .tablewrap の横スクロールに逃がす。 */
 tbody td:first-child {{ white-space: nowrap; }}
@@ -326,52 +352,182 @@ tbody td:first-child {{ white-space: nowrap; }}
   padding: .75rem 1.6rem; border-radius: var(--radius); text-decoration: none;
   font-weight: 600; font-size: .95rem; line-height: 1.5;
 }}
-.cta-btn:hover {{ background: #c74600; color: #fff; }}
-.cta-note {{ display: block; margin-top: .6rem; font-size: .78rem; color: var(--muted); }}
+.cta-btn:hover {{ background: #9e3800; color: #fff; }}
+.cta-note {{ display: block; margin-top: .6rem; font-size: .78rem; color: var(--ink2); }}
 .cta p.cta-disclosure {{
   margin: 0; padding-top: .9rem; border-top: 1px solid var(--line);
   font-size: .76rem; line-height: 1.8; color: var(--ink2);
 }}
 
-/* ---- トップページ --------------------------------------------------- */
-.hero {{ padding: 2.6rem 0 2.2rem; border-bottom: 1px solid var(--line); }}
-.hero h1 {{ max-width: 38rem; font-size: clamp(1.4rem, 3vw, 1.75rem); }}
+/* ---- トップページ ---------------------------------------------------
+   通販サイト（Alpen Online）の版面から借りたのは**3つだけ**:
+     ① セクションを「英字の大見出し＋和文の小見出し」で立てる
+     ② 全幅の帯でセクションを切る
+     ③ 中身をカードのグリッドに並べ、下に横長の「すべて見る」を置く
+   向こうは商品写真で押す作りだが、こちらの画像は図版なので、
+   カードの顔は図版（記事の主役のグラフ）にしている。
+   本文ページの版面（幅・行送り・見出し）はニュースメディア寄りのまま変えない。
+   ★彩度の高い色は差し色（--accent）1色に留めること。図版が同じ青を使っているので、
+     ページ側で色を増やすと図の青が「ただの装飾」に見える。 */
+.hero {{ padding: 2.2rem 0 2.4rem; }}
+.hero h1 {{
+  font-family: var(--font-en); font-weight: 800; color: var(--accent);
+  font-size: clamp(2.1rem, 6.5vw, 3.6rem); line-height: 1.1;
+  letter-spacing: .01em; margin: 0 0 .9rem; max-width: none;
+}}
 .hero p {{ max-width: 42rem; color: var(--ink2); margin: 0; font-size: .95rem; }}
 
+/* 帯。通販サイトが送料や返品条件を出している位置に、
+   このサイトが読者に約束していること（出所・再現性・広告の扱い）を置く。 */
+.strip {{ background: var(--accent); color: #fff; }}
+.strip .wrap {{
+  display: flex; flex-wrap: wrap; justify-content: center;
+  gap: .4rem 2.2rem; padding-top: .75rem; padding-bottom: .75rem;
+  font-size: .8rem; font-weight: 600; letter-spacing: .02em;
+}}
+.strip span {{ white-space: nowrap; }}
+
 .sec-head {{
-  display: flex; align-items: baseline; gap: .8rem;
-  margin: 2.6rem 0 0; padding-bottom: .7rem;
+  display: flex; align-items: baseline; gap: .9rem;
+  margin: 3.4rem 0 1.6rem; padding-bottom: .7rem;
   border-bottom: 2px solid var(--ink);
 }}
 .sec-head h2 {{
-  font-size: 1.1rem; margin: 0; padding: 0; border: 0; font-weight: 700;
+  margin: 0; padding: 0; border: 0; font-weight: 700;
+  display: block; font-size: 1rem;
 }}
-.sec-head span {{ font-size: .74rem; color: var(--muted); font-family: var(--font-en); }}
+.sec-head .en {{
+  display: block; font-family: var(--font-en); font-weight: 800;
+  color: var(--accent); font-size: clamp(1.5rem, 4.2vw, 2.1rem);
+  line-height: 1.1; letter-spacing: .02em;
+}}
+.sec-head .ja {{
+  display: block; margin-top: .3rem;
+  font-size: .78rem; font-weight: 700; color: var(--ink2); letter-spacing: .08em;
+}}
+.sec-head .count {{
+  margin-left: auto; font-size: .74rem; color: var(--muted);
+  font-family: var(--font-en); white-space: nowrap;
+}}
 
-/* 記事一覧は横並びのカードではなく、上から下へ読む「行」にする。
-   1本ずつの分量が多い読み物なので、並べるより積む方が合う。 */
-.feed {{ margin: 0; }}
-.feed .row {{
-  display: grid; grid-template-columns: 15rem 1fr; gap: 1.6rem;
-  padding: 1.6rem 0; border-bottom: 1px solid var(--line);
-  text-decoration: none; color: inherit;
+/* 記事のカード。図版が顔なので、画像は上に大きく取る。 */
+.cards {{
+  display: grid;
+  /* ★min は min() で包む。素の minmax(19rem,1fr) は 19rem が**硬い下限**なので、
+     320px の画面（.wrap の内側は 272px）でトラックがはみ出して横スクロールが出る。 */
+  grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
+  gap: 1.8rem 1.6rem; margin: 0;
 }}
-.feed .row:hover h3 {{ color: var(--accent); }}
-.feed .thumb {{
-  width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top left;
-  border: 1px solid var(--line); border-radius: var(--radius-sm);
-  background: var(--bg2);
+.card {{
+  display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--bg); text-decoration: none; color: inherit;
 }}
-.feed h3 {{ font-size: 1.15rem; line-height: 1.55; margin: .2rem 0 .6rem; font-weight: 700; }}
-.feed .row .label {{ margin: 0 0 .5rem; }}
-.feed p {{ font-size: .86rem; color: var(--ink2); margin: 0; line-height: 1.8; }}
-.feed .meta {{
-  font-size: .74rem; color: var(--muted); margin-top: .8rem;
+.card:hover {{ border-color: var(--accent); }}
+.card:hover h3 {{ color: var(--accent); }}
+.card .thumb {{
+  display: block; width: 100%; aspect-ratio: 16 / 10;
+  object-fit: cover; object-position: top left;
+  background: var(--bg2); border-bottom: 1px solid var(--line);
+}}
+.card .cbody {{ padding: 1.1rem 1.2rem 1.3rem; }}
+/* ★色と字の大きさを**ここで書き直す**。`.card p`（下）は詳細度が同じで後ろにあるため、
+   書かないとカード内の label だけ枠は青・文字は灰色という食い違いになる
+   （`.cta p.cta-label` で同じ事故を踏んでいる）。 */
+.card .label {{
+  margin: 0 0 .55rem; color: var(--accent); font-size: .74rem; line-height: 1.6;
+}}
+.card h3 {{ font-size: 1.06rem; line-height: 1.55; margin: 0 0 .5rem; font-weight: 700; }}
+.card p {{ font-size: .84rem; color: var(--ink2); margin: 0; line-height: 1.8; }}
+.card .meta {{
+  margin-top: .9rem; font-size: .72rem; color: var(--muted);
   font-family: var(--font-en);
 }}
+/* 記事が1本のときだけ全幅。2列ぶんの幅で右を空けたまま置くと、
+   「まだ何も無いサイト」に見える。記事が増えたらこの class は付かない。 */
+.cards.solo {{ grid-template-columns: 1fr; }}
+@media (min-width: 52rem) {{
+  /* 1本のときは図を横に寝かせた帯にする。全幅のまま上に図を敷くと、
+     縦長のグラフが cover で拡大されて**軸も凡例も切れる**（実際に切れた）。 */
+  .cards.solo .card {{ display: grid; grid-template-columns: 24rem 1fr; }}
+  .cards.solo .thumb {{
+    height: 100%; min-height: 13rem; aspect-ratio: auto;
+    border-bottom: 0; border-right: 1px solid var(--line);
+  }}
+  .cards.solo .cbody {{ padding: 1.6rem 1.8rem; align-self: center; }}
+  .cards.solo h3 {{ font-size: 1.3rem; }}
+}}
+
+/* 先頭の1本だけ2列ぶん使って「いま読ませたい記事」にする。
+   ★狭い画面で span 2 を効かせると1列レイアウトを壊すので、広い画面だけ。 */
+@media (min-width: 62rem) {{
+  .cards .feature {{ grid-column: span 2; }}
+  .cards .feature h3 {{ font-size: 1.3rem; }}
+  .cards .feature .cbody {{ padding: 1.4rem 1.6rem 1.6rem; }}
+}}
+
+/* 横長のボタン。通販サイトの「すべて見る」と同じ位置・同じ幅の取り方。 */
+.more {{ margin: 2.2rem 0 0; text-align: center; }}
+.more a {{
+  display: inline-block; min-width: 22rem; max-width: 100%;
+  padding: .9rem 2rem; border: 1px solid var(--ink);
+  border-radius: var(--radius-sm); background: var(--bg);
+  color: var(--ink); text-decoration: none; font-weight: 700; font-size: .92rem;
+}}
+.more a:hover {{ background: var(--ink); color: #fff; }}
+
+/* 全幅の帯で切るセクション（読み方・運営者）。 */
+/* ★帯の上下は .wrap の余白と二重にかからないよう、トップページ側で詰めている
+   （下の `main.home > .wrap`）。 */
+.band {{
+  margin-top: 0; background: var(--bg2);
+  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}}
+.band .wrap {{ padding-top: 2.6rem; padding-bottom: 3rem; }}
+/* 記事本文のページは main .wrap の余白（上2.4/下4rem）のままでよいが、
+   トップは帯で切るので下の余白を詰める。詰めないと帯の前に空白が2つ重なる。 */
+main.home > .wrap {{ padding-bottom: 2.6rem; }}
+.band .sec-head {{ margin-top: 0; }}
+
+.points {{
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: 1.8rem;
+}}
+.point .n {{
+  display: block; font-family: var(--font-en); font-size: .72rem;
+  font-weight: 700; color: var(--accent); letter-spacing: .12em;
+}}
+.point h3 {{ font-size: 1rem; margin: .35rem 0 .5rem; font-weight: 700; }}
+.point p {{ font-size: .85rem; color: var(--ink2); margin: 0; line-height: 1.85; }}
+
+/* 運営者の紹介。顔写真は持っていないので、サイトの印（方位磁針）を置いている。 */
+.authorcard {{
+  display: grid; grid-template-columns: 4.4rem 1fr; gap: 1.4rem;
+  align-items: start; background: var(--bg);
+  border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 1.5rem 1.6rem;
+}}
+.authorcard img {{
+  width: 4.4rem; height: 4.4rem; display: block;
+  border: 1px solid var(--line); border-radius: 50%; background: var(--bg);
+}}
+.authorcard h3 {{ font-size: 1.02rem; margin: 0 0 .5rem; font-weight: 700; }}
+.authorcard p {{ font-size: .87rem; color: var(--ink2); margin: 0 0 .8rem; line-height: 1.85; }}
+.authorcard .more {{ margin: 0; text-align: left; }}
+.authorcard .more a {{
+  /* ★width も戻す。狭い画面用の `.more a {{ width: 100% }}` がここにも当たって、
+     小さく置いたはずのボタンが全幅になる。 */
+  min-width: 0; width: auto; padding: .55rem 1.3rem; font-size: .85rem;
+}}
+@media (max-width: 34rem) {{
+  .authorcard {{ grid-template-columns: 1fr; gap: 1rem; }}
+}}
+
 @media (max-width: 46rem) {{
-  .feed .row {{ grid-template-columns: 1fr; gap: .9rem; }}
-  .feed .thumb {{ aspect-ratio: 16 / 9; }}
+  .hero {{ padding: 2.2rem 0 1.8rem; }}
+  .sec-head {{ margin-top: 2.6rem; }}
+  .more a {{ min-width: 0; width: 100%; }}
 }}
 
 /* ---- フッター ------------------------------------------------------- */
@@ -379,16 +535,27 @@ footer {{
   border-top: 1px solid var(--line); background: var(--bg2);
   font-size: .78rem; color: var(--ink2); line-height: 1.85;
 }}
-footer .wrap {{ padding-top: 2rem; padding-bottom: 2.6rem; }}
+footer .wrap {{ padding-top: 2.4rem; padding-bottom: 2.8rem; }}
 footer p {{ max-width: 46rem; margin: 0 0 .6rem; }}
-footer .fnav {{
-  margin-top: 1.4rem; padding-top: 1.2rem; border-top: 1px solid var(--line);
-  display: flex; flex-wrap: wrap; gap: 1.4rem; font-size: .8rem;
+/* 通販サイトのフッターと同じ「用の分かれた列」にする。
+   1本の帯にリンクを並べるより、何がある場所なのかが早く分かる。 */
+footer .fcols {{
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+  gap: 1.6rem 2rem; padding-bottom: 1.8rem; border-bottom: 1px solid var(--line);
 }}
-footer .fnav a {{ color: var(--ink2); text-decoration: none; }}
-footer .fnav a:hover {{ color: var(--accent); text-decoration: underline; }}
-footer .copy {{ color: var(--muted); font-family: var(--font-en); margin-top: 1rem; }}
-
+footer .fcol .h {{
+  margin: 0 0 .7rem; font-family: var(--font-en); font-size: .72rem;
+  font-weight: 700; letter-spacing: .12em; color: var(--ink);
+}}
+footer .fcol a {{
+  display: block; margin-bottom: .45rem; color: var(--ink2); text-decoration: none;
+}}
+footer .fcol a:hover {{ color: var(--accent); text-decoration: underline; }}
+/* リンクではない項目（データの出所）も同じ行送りで並べる */
+footer .fcol span {{ display: block; margin-bottom: .45rem; color: var(--ink2); }}
+footer .fine {{ margin-top: 1.6rem; }}
+footer .copy {{ color: var(--ink2); font-family: var(--font-en); margin-top: 1.2rem; }}
 /* 問い合わせ先。押せることが分かるように大きめに出す */
 .contact {{
   font-size: 1.05rem; font-weight: 700;

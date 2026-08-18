@@ -85,7 +85,12 @@ def check(site: Path) -> list[str]:
             problems.append(f"{rel}: 押せないリンク href=\"#\" が残っている")
         # 図の参照切れ。相対パスのみ確認する（絶対URLは対象外）
         for m in re.finditer(r'(?:src|href)="([^"#:]+\.(?:png|svg|csv))"', t):
-            target = (p.parent / unquote(m.group(1))).resolve()
+            ref = unquote(m.group(1))
+            # `/favicon.svg` のようなルート始まりは**サイトの根**から見る。
+            # `p.parent / "/favicon.svg"` は Windows だとドライブの根（C:\）を
+            # 指してしまい、実在するファイルを「無い」と言う（404.html で踏んだ）。
+            base = site if ref.startswith("/") else p.parent
+            target = (base / ref.lstrip("/")).resolve()
             if not target.exists():
                 problems.append(f"{rel}: 参照先が無い {m.group(1)}")
 
@@ -128,6 +133,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--preview", action="store_true",
                     help="プレビュー用ブランチへ出す（本番URLは変わらない）")
     a = ap.parse_args(argv)
+
+    # Windowsの既定は cp932。「✗」が変換できず、**点検が失敗を報告する場所で
+    # UnicodeEncodeError を出して落ちる**（何が悪いのか出ないまま止まる）。
+    for s in (sys.stdout, sys.stderr):
+        try:
+            s.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
 
     problems = check(a.site)
     if problems:

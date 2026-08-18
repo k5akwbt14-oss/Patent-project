@@ -10,18 +10,17 @@ from pathlib import Path
 from .config import SiteConfig
 
 # ---- favicon ---------------------------------------------------------------
-# 「発明の地図」の印。地図の格子に1マスだけ色が入っている形にした。
-# ヒートマップの1セルでもあり、このサイトが作っている図のかたちそのもの。
+# 「Patent Compass」の印。方位磁針の針を、記事で使っている青（#0049e5）で
+# 北東へ向けた。改称前は「地図の格子に1マスだけ色が入った」形だったが、
+# 名前が地図から羅針盤に変わったので中身も入れ替えた（2026-08-18）。
 # SVGにしているのは、タブの小さい表示でも滲まないのと、
 # バイナリを1つ減らして生成物を全部テキストで説明できる状態に保つため。
+# ★16pxまで縮むので、線は太めにして要素を増やさないこと。
 FAVICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
 <rect width="32" height="32" rx="6" fill="#fcfcfb"/>
-<g fill="#c3c2b7">
-<rect x="6" y="6" width="7" height="7" rx="1"/>
-<rect x="19" y="6" width="7" height="7" rx="1"/>
-<rect x="6" y="19" width="7" height="7" rx="1"/>
-</g>
-<rect x="19" y="19" width="7" height="7" rx="1" fill="#0049e5"/>
+<circle cx="16" cy="16" r="10" fill="none" stroke="#c3c2b7" stroke-width="2"/>
+<path d="M22.4 9.6 18.1 18.1 13.9 13.9Z" fill="#0049e5"/>
+<path d="M9.6 22.4 13.9 13.9 18.1 18.1Z" fill="#c3c2b7"/>
 </svg>
 """
 
