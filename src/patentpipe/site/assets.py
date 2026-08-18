@@ -6,8 +6,7 @@ CSSカスタムプロパティを読んで**、この種のメディアが何を
 確かめてから、こちらの版面に翻訳した:
 
 - 地色は純白、文字は青みのある黒（#0f131a）。暖色系の生成りではない
-- 本文は 16px / 行送り 1.8 / **ウェイト300**。日本語は Hiragino Sans → 游ゴシック
-  Medium の順に当てる（`@font-face` で local を拾い、Light に落とさない）
+- 本文は 16px / 行送り 1.8（**ウェイトは 2026-08-18 に 300→400 へ上げた**。下記）
 - リンクと見出しの差し色は彩度の高い青（#0049e5）、注意は赤、CTAだけ橙
 - 角丸は 8px / 4px、影はほぼ使わない。境界は 1px の淡いグレーで引く
 
@@ -22,6 +21,16 @@ store.alpen-group.jp）の見え方に寄せた。借りたのは版面の作法
 和文の小見出し／全幅の帯でセクションを切る／カードのグリッド＋横長の「すべて見る」）で、
 色も写真の使い方も持ち込んでいない。**記事本文の版面は触っていない**——
 向こうは一覧から商品へ飛ばすための作りで、こちらは長文を読ませる作りだから。
+
+2026-08-18 追記（フォントと動き）: 「もっと親しみやすく」「動きのあるサイトに」への答え。
+- **書体は丸くせず、細さをやめた**（300→400）。本文の先頭を BIZ UDPGothic にしたのは、
+  図版が既にこの書体で焼かれていて、寄せると図と地の文の食い違いが**減る**から。
+  丸ゴシックは、件数と比率で信用を取る媒体では数字まで軽く見えるので本文には使わない。
+- **動きは「触ったとき」と「画面に入った一度きり」だけ**。本文の段落は動かさない。
+  数字のカウントアップはやらない（途中のフレームが全部“違う数字”になる）。
+  全部 `prefers-reduced-motion: no-preference` の中と、`assets/app.js` が付ける
+  `.js` クラスの下にある。**JSが落ちている・動きを止めている環境では、
+  今までと同じ静的なページ**になる（隠したまま終わることは無い）。
 """
 from __future__ import annotations
 
@@ -72,8 +81,13 @@ CSS = f"""
   --attention: {ATTENTION};
   --conversion: {CONVERSION};
   --marker: {MARKER};
-  --font-jp: "Hiragino Sans", "Site Yu Gothic", "Yu Gothic", "Noto Sans JP",
-             system-ui, sans-serif;
+  /* ★先頭は BIZ UDPGothic。**図版が既にこの書体で焼かれている**
+     （`viz/__init__.py` のフォント候補の先頭）ので、本文を寄せると
+     図と地の文の食い違いが減る。Windows 10 1809以降に標準搭載。
+     字面が大きくふところが広い分、ヒラギノ/游ゴシックより柔らかく見える。
+     Mac・iPhone には入っていないのでヒラギノに落ちる（後述の自前ホストは未実施）。 */
+  --font-jp: "BIZ UDPGothic", "Hiragino Sans", "Site Yu Gothic", "Yu Gothic",
+             "Noto Sans JP", system-ui, sans-serif;
   --font-en: system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --radius: .5rem;
   --radius-sm: .25rem;
@@ -88,8 +102,12 @@ body {{
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 300 16px/1.8 var(--font-jp);
-  letter-spacing: .01em;
+  /* ★ウェイトを 300 → 400 に上げた（2026-08-18）。「もっと親しみやすく」への答えは
+     書体を丸くすることではなく、**細さをやめること**だった。細い＋広い字間は
+     「おしゃれで冷たい」方向にしか行かない。BIZ UDPGothic には 300 が無い。
+     游ゴシックへ落ちたときも `@font-face` の Medium を掴む（下の経緯を参照）。 */
+  font: 400 16px/1.8 var(--font-jp);
+  letter-spacing: .02em;
   font-feature-settings: "palt" 1;
   overflow-wrap: anywhere;
   line-break: strict;
@@ -568,9 +586,261 @@ footer .copy {{ color: var(--ink2); font-family: var(--font-en); margin-top: 1.2
   h2 {{ margin-top: 2.6rem; font-size: 1.24rem; }}
 }}
 
+/* ---- 動き -----------------------------------------------------------
+   4人（一般の訪問者・版面・実装・編集）で出した結論をそのまま実装している。
+
+   動かすのは2種類だけ:
+     ① 触ったときに返ってくるもの（hover / 押せる場所）
+     ② 画面に入った瞬間に**一度きり**起きるもの
+   本文の段落は動かさない。「スクロールしたのに文字がまだ薄くて読む速度を
+   待たされる」のが、訪問者が挙げた**いちばん嫌いな動き**だった。
+
+   ★数字のカウントアップはやらない。途中のフレームが全部“違う数字”になる。
+     「数字を丸めない」と言っている媒体が、丸めるどころか偽の値を秒単位で
+     出すことになる（スクリーンショットも撮られる）。
+
+   ★動きは全部この `no-preference` の中にだけ書く。外に書いて後から打ち消す
+     作りにすると、打ち消し忘れが必ず出る。 */
+@media (prefers-reduced-motion: no-preference) {{
+  html {{ scroll-behavior: smooth; }}
+  .card, .card .thumb, .more a, .cta-btn, .masthead .gnav a, .toc a {{
+    transition: transform .25s ease-out, box-shadow .25s ease-out,
+                border-color .25s ease-out, background-color .25s ease-out,
+                color .25s ease-out;
+  }}
+  .card:hover {{
+    transform: translateY(-3px);
+    box-shadow: 0 .6rem 1.5rem rgba(15, 19, 26, .10);
+  }}
+  /* サムネイルは `overflow: hidden` の中で少しだけ寄る。1.03 より大きくすると
+     図の軸ラベルが枠から出ていくのが分かってしまう */
+  .card:hover .thumb {{ transform: scale(1.03); }}
+  .more a:hover {{ transform: translateY(-2px); }}
+
+  /* ページ間の白い点滅を消す。対応していないブラウザは従来どおりの遷移で、
+     劣化ではなく現状維持 */
+  @view-transition {{ navigation: auto; }}
+  ::view-transition-old(root), ::view-transition-new(root) {{
+    animation-duration: .18s;
+  }}
+
+  /* 画面に入ったときの出現。
+     ★スクロール駆動CSS（`animation-timeline: view()`）は**使わない**。
+       実機の Chrome 151 で `CSS.supports()` は true を返すのに
+       タイムラインが動かず、**何も起きないまま**になった（実測）。
+       `@supports` は「対応している」と言うだけで「動く」ことは保証しない。
+       動いていることをその場で確かめられる IntersectionObserver に寄せた。
+     ★隠すのは `.js` が付いているときだけ。`.js` は `assets/app.js` が
+       **自分で足す**ので、JSが落ちていれば最初から全部見えている。
+     ★さらに app.js は「読み込み時点で画面内にある要素」には最初から `.in` を
+       付ける。付けないと、表示済みのものが一瞬消えてから出るちらつきになる。 */
+  .js .reveal {{
+    opacity: 0; transform: translateY(14px);
+    transition: opacity .5s ease-out, transform .5s ease-out;
+  }}
+  .js .reveal.in {{ opacity: 1; transform: none; }}
+
+  /* 本文の強調数字。画面に入ると蛍光ペンが左から引かれる。
+     このサイトの主役は数字なので、動かすならここだという判断。
+     ★線が引かれるだけで、**数字そのものは最初から最終値**。 */
+  .js .num {{
+    background-repeat: no-repeat; background-size: 0 100%;
+    transition: background-size .55s ease-out;
+  }}
+  .js .num.in {{ background-size: 100% 100%; }}
+}}
+
+/* 読み進みバー。伸び具合は app.js が `--sp`（0〜1）に入れる。
+   スクロール位置をそのまま映すだけで、勝手に動くアニメーションではないので
+   `prefers-reduced-motion` でも止めない。JSが無ければ `--sp` が無く 0 のまま＝出ない。 */
+.progress {{
+  position: fixed; top: 3.5rem; left: 0; z-index: 300;
+  width: 100%; height: 2px; background: var(--accent);
+  transform: scaleX(var(--sp, 0)); transform-origin: 0 50%; pointer-events: none;
+}}
+
+/* 目次の現在地。JSが無ければ付かないだけで、目次は普通に使える */
+.toc a.current {{ color: var(--accent); font-weight: 700; }}
+
+/* ---- 図の拡大 --------------------------------------------------------
+   スマホだと軸の年も注記も潰れる、という訪問者の指摘への回答。
+   演出ではなく可読性の投資。**JSが動かないときは触れないだけ**で、
+   図の下のSVG/CSVリンクからいつでも原寸を開ける。 */
+.js figure img {{ cursor: zoom-in; }}
+dialog.figzoom {{
+  width: 96vw; max-width: 96vw; max-height: 94vh; padding: 0; border: 0;
+  background: var(--bg); border-radius: var(--radius); overflow: auto;
+}}
+dialog.figzoom::backdrop {{ background: rgba(15, 19, 26, .74); }}
+dialog.figzoom .zbar {{
+  position: sticky; top: 0; z-index: 1;
+  display: flex; gap: 1rem; align-items: center; justify-content: space-between;
+  padding: .6rem .9rem; background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  font-size: .8rem; line-height: 1.6; color: var(--ink2);
+}}
+dialog.figzoom .zbar button {{
+  flex: 0 0 auto; font: inherit; font-weight: 700; color: var(--ink);
+  padding: .35rem .9rem; background: var(--bg);
+  border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer;
+}}
+dialog.figzoom .zbar button:hover {{ background: var(--bg2); }}
+dialog.figzoom img {{ display: block; width: 100%; height: auto; }}
+
 @media print {{
   body {{ background: #fff; }}
-  .masthead, .toc, .figlinks, .cta {{ display: none; }}
+  .masthead, .toc, .figlinks, .cta, .progress {{ display: none; }}
   figure {{ break-inside: avoid; }}
 }}
+"""
+
+# ---------------------------------------------------------------------------
+# JavaScript
+# ---------------------------------------------------------------------------
+# このサイトで**唯一の**JS。入れた理由は2つだけで、どちらも「読めるようにする」
+# ためのもの（演出のためのJSは1行も入れない）:
+#   1. 目次の現在地を示す
+#   2. 図をタップで拡大する（スマホで軸ラベルが潰れて読めない、という指摘）
+#
+# ★CSP は `script-src 'self'`。**インラインの <script> は動かない**ので、
+#   必ずこのファイルとして配信して `<script src>` で読む。
+# ★JSが落ちても・切られても、ページは完全に読める状態でなければならない。
+#   ここでやっているのは「class を足す」「dialog を開く」だけで、
+#   本文・図・数字には一切触れていない。
+# ★`/assets/*` は Cache-Control 1日。直したら反映まで最大1日かかる。
+JS = """/* Patent Compass — 出現・読み進み・目次の現在地・図の拡大。
+   落ちても・切られても記事は完全に読める（隠す指示はここでしか出さない）。
+
+   ★出現の判定は **IntersectionObserver と、スクロールごとの座標チェックの二本立て**。
+     片方が動かない環境でも、もう片方で必ず出る。隠したまま終わらせない。 */
+(function () {
+  "use strict";
+  var doc = document.documentElement;
+  var calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  doc.classList.add("js");
+
+  var waiting = [];          // まだ出していない要素
+  var show = function (el) {
+    el.classList.add("in");
+    var i = waiting.indexOf(el);
+    if (i >= 0) waiting.splice(i, 1);
+  };
+
+  var io = ("IntersectionObserver" in window) ? new IntersectionObserver(
+    function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        show(e.target);          // 一度出したら戻さない
+        io.unobserve(e.target);
+      });
+    }, { rootMargin: "0px 0px -8% 0px" }) : null;
+
+  /* `cls` を付けた瞬間にCSSが隠す。だから**今見えているものには同時に `in` も
+     付ける**（付けないと、表示済みのものが一瞬消えてから出直す）。 */
+  var arm = function (sel, cls) {
+    Array.prototype.forEach.call(document.querySelectorAll(sel), function (el) {
+      el.classList.add(cls);
+      var r = el.getBoundingClientRect();
+      if (calm || (r.top < innerHeight && r.bottom > 0)) {
+        el.classList.add("in");
+        return;
+      }
+      waiting.push(el);
+      if (io) io.observe(el);
+    });
+  };
+  arm(".cards .card, main figure, .point, .authorcard", "reveal");
+  // 数字のマーカーは `.num` が元から付いているので、足すのは `in` だけでよい
+  arm("article .num", "num");
+
+  /* ---- 目次の現在地 ---- */
+  var heads = Array.prototype.map.call(
+    document.querySelectorAll('.toc a[href^="#"]'),
+    function (a) {
+      var el = document.getElementById(
+        decodeURIComponent(a.getAttribute("href").slice(1)));
+      return el ? { a: a, el: el } : null;
+    }).filter(Boolean);
+
+  var bar = document.querySelector(".progress");
+
+  /* スクロールのたびに走る処理はこの1つだけ（rAFで1フレーム1回に間引く）。
+     読み進み・現在地・出し忘れの拾い直しをまとめてやる。 */
+  var pending = false;
+  var frame = function () {
+    pending = false;
+
+    if (bar) {
+      var max = doc.scrollHeight - innerHeight;
+      doc.style.setProperty(
+        "--sp", String(max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0));
+    }
+
+    if (heads.length) {
+      var cur = null;
+      heads.forEach(function (h) {
+        // 見出しがヘッダーの下を通り過ぎたら「そこを読んでいる」とみなす
+        if (h.el.getBoundingClientRect().top < 120) cur = h;
+      });
+      heads.forEach(function (h) { h.a.classList.toggle("current", h === cur); });
+    }
+
+    // IntersectionObserver が動かない環境の受け皿
+    for (var i = waiting.length - 1; i >= 0; i--) {
+      var r = waiting[i].getBoundingClientRect();
+      if (r.top < innerHeight * 0.92 && r.bottom > 0) show(waiting[i]);
+    }
+  };
+  var queue = function () {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(frame);
+  };
+  addEventListener("scroll", queue, { passive: true });
+  addEventListener("resize", queue, { passive: true });
+  addEventListener("load", queue);
+  frame();
+
+  /* ---- 図の拡大 ----
+     スマホだと軸の年も注記も潰れる、という訪問者の指摘への回答。
+     演出ではなく可読性のため。JSが無いときは figcaption のSVGリンクが残る。 */
+  var figs = Array.prototype.slice.call(document.querySelectorAll("figure img"));
+  if (!figs.length || !window.HTMLDialogElement) return;
+
+  var dlg = null, big = null, cap = null;
+  var build = function () {
+    dlg = document.createElement("dialog");
+    dlg.className = "figzoom";
+    var zbar = document.createElement("div");
+    zbar.className = "zbar";
+    cap = document.createElement("span");
+    var close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "閉じる";
+    close.addEventListener("click", function () { dlg.close(); });
+    zbar.appendChild(cap);
+    zbar.appendChild(close);
+    big = document.createElement("img");
+    big.alt = "";
+    dlg.appendChild(zbar);
+    dlg.appendChild(big);
+    // 背景（dialog本体）を押しても閉じる
+    dlg.addEventListener("click", function (e) {
+      if (e.target === dlg) dlg.close();
+    });
+    document.body.appendChild(dlg);
+  };
+
+  figs.forEach(function (img) {
+    img.addEventListener("click", function () {
+      if (!dlg) build();
+      // ベクタ（SVG）があればそちらを開く。拡大しても軸ラベルが潰れない
+      big.src = img.getAttribute("data-zoom") || img.currentSrc || img.src;
+      var fc = img.closest("figure");
+      var t = fc ? fc.querySelector(".figtitle") : null;
+      cap.textContent = t ? t.textContent : "";
+      dlg.showModal();
+    });
+  });
+})();
 """

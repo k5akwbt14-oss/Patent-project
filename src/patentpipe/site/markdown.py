@@ -84,8 +84,12 @@ def _figure_html(f: Figure) -> str:
     tail = f'<span class="figlinks">{" ／ ".join(links)}</span>' if links else ""
     title = f'<span class="figtitle">{html.escape(f.title)}</span>' if f.title else ""
     cap = html.escape(f.caption) if f.caption else ""
+    # `data-zoom` は拡大表示（`assets/app.js`）が開く実体。ベクタがあれば
+    # そちらを渡す。スマホで軸ラベルが潰れて読めない、という指摘への回答で、
+    # **JSが動かないときは何も起きない**（figcaption の SVG リンクが残っている）。
+    zoom = f' data-zoom="{_url(f.svg)}"' if f.svg else ""
     return (f'<figure id="{html.escape(f.key, quote=True)}">'
-            f'<img src="{_url(f.src)}" alt="{html.escape(f.title)}" loading="lazy">'
+            f'<img src="{_url(f.src)}"{zoom} alt="{html.escape(f.title)}" loading="lazy">'
             f'<figcaption>{title}{cap}{tail}</figcaption></figure>')
 
 

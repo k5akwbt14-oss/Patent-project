@@ -105,6 +105,9 @@ def _shell(cfg: SiteConfig, title: str, body: str, depth: int,
     `assets/style.css` を解決できず**素のHTMLが出る**（配信して初めて分かる事故）。
     """
     up = "/" if abs_root else "../" * depth
+    # トップ自身では up が空になり `href=""` になる。ブラウザは同じURLとして扱うので
+    # **押しても何も起きないリンク**に見える（点検スクリプトは `href="#"` しか見ない）。
+    home = up or "./"
     e = lambda s: html.escape(s, quote=True)  # noqa: E731
     head = [f'<meta name="description" content="{e(description)}">' if description else ""]
 
@@ -146,13 +149,14 @@ def _shell(cfg: SiteConfig, title: str, body: str, depth: int,
 {chr(10).join(x for x in head if x)}
 <link rel="icon" href="{up}favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="{up}assets/style.css">
+<script src="{up}assets/app.js" defer></script>
 </head>
 <body>
 <header class="masthead"><div class="wrap">
-  <a class="logo" href="{up}">{html.escape(cfg.name)}</a>
+  <a class="logo" href="{home}">{html.escape(cfg.name)}</a>
   <span class="tag">{html.escape(cfg.tagline)}</span>
   <nav class="gnav">
-    <a href="{up}">記事一覧</a>
+    <a href="{home}">記事一覧</a>
     <a class="opt" href="{up}about/">このサイトについて</a>
     <a class="opt" href="{up}author/">運営者</a>
   </nav>
@@ -162,7 +166,7 @@ def _shell(cfg: SiteConfig, title: str, body: str, depth: int,
   <div class="fcols">
     <div class="fcol">
       <p class="h">ARTICLES</p>
-      <a href="{up}">記事一覧</a>
+      <a href="{home}">記事一覧</a>
     </div>
     <div class="fcol">
       <p class="h">ABOUT</p>
@@ -227,7 +231,11 @@ def _article_html(cfg: SiteConfig, a: Article, ogp: str) -> str:
     # **DOM上は本文より後ろに置く**（読み上げとタブ移動で本文を先に届ける）。
     # 表示位置は CSS の grid で入れ替えている。
     toc = _toc_html(a.toc)
-    body = f"""<main><div class="wrap"><div class="layout">
+    # 読み進みのバー。**記事だけ**に置く（一覧や規約のページには要らない）。
+    # 動かしているのは CSS のスクロールタイムラインだけで、JSは関わっていない。
+    # 動きを止めている環境では scaleX(0) のまま＝出ない。
+    body = f"""<div class="progress"></div>
+<main><div class="wrap"><div class="layout">
 <header class="ahead">
 {_subject_logo_html(a)}<p class="label">{html.escape(a.kicker)}</p>
 <h1>{html.escape(a.title)}</h1>
@@ -264,6 +272,9 @@ def _index_html(cfg: SiteConfig, arts: list[Article], ogp: str) -> str:
     構成は「帯 → 名乗り → 記事のカード → 読み方 → 運営者」。
     記事が1本しかない時期でも間が抜けないように、**先頭の記事だけカードを
     2列ぶんに広げる**（広い画面のみ。CSS の `.cards .feature`）。
+
+    ★本数（「全1本」）は**3本たまるまで出さない**。一般の訪問者に見てもらったら
+      「始めたばかりで止まったサイトに見える」と言われた。数は増えてから誇る。
     """
     cards = ""
     for i, a in enumerate(arts):
@@ -277,12 +288,16 @@ def _index_html(cfg: SiteConfig, arts: list[Article], ogp: str) -> str:
             f'<p>{html.escape(a.lead[:110])}…</p>'
             f'<p class="meta">{html.escape(a.updated)}</p></div></a>')
 
-    # 帯に出すのは「読者への約束」。通販サイトが送料や返品条件を出している位置。
-    # ★ここに書けるのは**実際にやっていること**だけ。増やすときは中身を先に作ること。
+    # 通販サイトが送料や返品条件を出している位置。
+    # ★最初は「出所は公開データ／広告は広告と書く」と**約束**を並べていたが、
+    #   一般の訪問者に見てもらったら「まだ何も読んでいないのに“怪しくないですよ”と
+    #   先に言われている感じで身構えた」と言われたので、**やっていることの説明**に変えた。
+    #   信頼の話は記事を読んだ後（下の HOW WE READ）で足りる。
+    # ★ここに書けるのは実際にやっていることだけ。増やすときは中身を先に作ること。
     strip = ('<div class="strip"><div class="wrap">'
-             '<span>出所は特許庁の公開データ</span>'
-             '<span>図の数字はCSVでそのまま公開</span>'
-             '<span>広告は広告と書く</span>'
+             '<span>特許庁の公開データを全件集計</span>'
+             '<span>図にはCSVを添付</span>'
+             '<span>個人で運営しています</span>'
              '</div></div>')
 
     # 「読み方」は content/pages/about.md の「気をつけていること」と同じ約束。
@@ -322,7 +337,7 @@ def _index_html(cfg: SiteConfig, arts: list[Article], ogp: str) -> str:
   <h1>{html.escape(cfg.name)}</h1>
   <p>{html.escape(cfg.description)}</p>
 </section>
-{_sec_head("ARTICLES", "記事", f"全{len(arts)}本")}
+{_sec_head("ARTICLES", "記事", f"全{len(arts)}本" if len(arts) >= 3 else "")}
 <section class="cards{solo}">{cards}</section>
 </div>
 <section class="band"><div class="wrap">
@@ -390,7 +405,20 @@ def _collect_figures(slug: str, captions: dict[str, str]) -> tuple[list[Figure],
         # 画像ファイル名は並び順のため 0 埋め（`g01_…`）。ここで橋渡しする。
         m = re.match(r"^([a-z]+)0*(\d+)$", key)
         pat = f"{m.group(1)}{m.group(2)}_*.csv" if m else f"{key}_*.csv"
-        csv = next((p for p in csv_dir.glob(pat)), None)
+        hits = sorted(csv_dir.glob(pat))
+        # ★同じキーのCSVが2本以上あったら**止める**。
+        #   図の題を変えるとファイル名も変わり、古い方が `output/` に残る。
+        #   glob の先頭を黙って採ると、図に**古い集計のCSV**が紐づく。
+        #   実際に C1 で起きた（記事本文は2018–22年の1,014件、リンク先は2013年で
+        #   終わる別集計）。図の下のCSVで数字を再現できることがこのサイトの看板なので、
+        #   静かに間違えるより公開を止める方を選ぶ。
+        if len(hits) > 1:
+            names = "、".join(p.name for p in hits)
+            raise ValueError(
+                f"図 {key} に対応するCSVが{len(hits)}本ある: {names}\n"
+                f"  古い方を {csv_dir} から消すこと"
+                f"（図の題を変えたときの残骸である可能性が高い）")
+        csv = hits[0] if hits else None
         figs.append(Figure(
             key=key,
             src=f"figures/{png.name}",
@@ -403,12 +431,22 @@ def _collect_figures(slug: str, captions: dict[str, str]) -> tuple[list[Figure],
 
 
 def _copy_assets(slug: str, out: Path) -> None:
+    """`output/article/<slug>/` の図とCSVを、記事のディレクトリへ**鏡写しにする**。
+
+    ★足すだけでなく、**先に消してから入れる**。足すだけにしていたため、
+    図の題を変えて名前が変わったCSVが `site/` に残り続けていた
+    （`g2_利益構成と特許構成の対比.csv` は `output/` にもう無いのに配信されていた）。
+    公開物に「どこからも参照されていない古い集計」が置かれるのは、
+    数字の出所を売りにしている以上そのまま事故になる。
+    """
     base = repo_root() / "output" / "article" / slug
     for sub, dst in (("figures", "figures"), ("csv", "data")):
         s = base / sub
         if not s.exists():
             continue
         d = out / dst
+        if d.exists():
+            shutil.rmtree(d)
         d.mkdir(parents=True, exist_ok=True)
         for f in s.iterdir():
             if f.is_file():
@@ -446,6 +484,9 @@ def build_site(out_dir: Path | None = None, cfg: SiteConfig | None = None) -> Pa
 
     (out / "assets").mkdir(parents=True, exist_ok=True)
     (out / "assets" / "style.css").write_text(assets.CSS, encoding="utf-8")
+    # ★このサイト唯一のJS。目次の現在地と図の拡大だけで、演出には使っていない。
+    #   CSPが `script-src 'self'` なので、インラインではなく**ファイルとして**置く。
+    (out / "assets" / "app.js").write_text(assets.JS, encoding="utf-8")
     publish.write_favicon(out)
 
     arts: list[Article] = []
