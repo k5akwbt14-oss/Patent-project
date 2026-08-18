@@ -1,0 +1,408 @@
+# appm / XML
+# image: P2003-25(01-01)20040317-XML.ISO
+# record tag: <infdoc>   観測レコード数: 200
+# 異なり要素パス: 231
+
+    200 ( 1.00/件)  fundamental-article-info
+      2 ( 0.01/件)  fundamental-article-info/accelerated-examination-mark-inf
+                     例: 2
+     53 ( 0.27/件)  fundamental-article-info/amendment-under-section-17-info
+     53 ( 0.27/件)  fundamental-article-info/amendment-under-section-17-info/annual-volume-number
+                     例: 920840
+     53 ( 0.27/件)  fundamental-article-info/amendment-under-section-17-info/correction-identification
+                     例: 25
+     53 ( 0.27/件)  fundamental-article-info/amendment-under-section-17-info/publication-classification
+                     例: 0502
+     53 ( 0.27/件)  fundamental-article-info/amendment-under-section-17-info/publication-date
+                     例: 19920317
+      7 ( 0.04/件)  fundamental-article-info/amendment-under-section-64-info
+      7 ( 0.04/件)  fundamental-article-info/amendment-under-section-64-info/annual-volume-number
+                     例: 890291
+      7 ( 0.04/件)  fundamental-article-info/amendment-under-section-64-info/correction-identification
+                     例: 45
+      6 ( 0.03/件)  fundamental-article-info/amendment-under-section-64-info/publication-classification
+                     例: 0302
+      7 ( 0.04/件)  fundamental-article-info/amendment-under-section-64-info/publication-date
+                     例: 19890227
+    200 ( 1.00/件)  fundamental-article-info/applicants-agents-article
+    206 ( 1.03/件)  fundamental-article-info/applicants-agents-article/applicants-agents
+    451 ( 2.25/件)  fundamental-article-info/applicants-agents-article/applicants-agents/agent
+    536 ( 2.68/件)  fundamental-article-info/applicants-agents-article/applicants-agents/agent/addressbook
+    535 ( 2.67/件)  fundamental-article-info/applicants-agents-article/applicants-agents/agent/addressbook/address
+    535 ( 2.67/件)  fundamental-article-info/applicants-agents-article/applicants-agents/agent/addressbook/address/text
+                     例: NA
+    536 ( 2.68/件)  fundamental-article-info/applicants-agents-article/applicants-agents/agent/addressbook/name
+                     例: 草間　攻
+    535 ( 2.67/件)  fundamental-article-info/applicants-agents-article/applicants-agents/agent/addressbook/registered-number
+                     例: 000008330
+    536 ( 2.68/件)  fundamental-article-info/applicants-agents-article/applicants-agents/agent/addressbook@lang
+                     例: ja
+    111 ( 0.56/件)  fundamental-article-info/applicants-agents-article/applicants-agents/agent/kind-of-attorney-qualification
+                     例: 2
+    451 ( 2.25/件)  fundamental-article-info/applicants-agents-article/applicants-agents/agent/total-number-of-attorney
+                     例: 1
+    451 ( 2.25/件)  fundamental-article-info/applicants-agents-article/applicants-agents/agent@kind
+                     例: representative
+    187 ( 0.94/件)  fundamental-article-info/applicants-agents-article/applicants-agents/agent@number-of-other-applicants
+                     例: 1
+    451 ( 2.25/件)  fundamental-article-info/applicants-agents-article/applicants-agents/agent@sequence
+                     例: 1
+    228 ( 1.14/件)  fundamental-article-info/applicants-agents-article/applicants-agents/applicant
+    306 ( 1.53/件)  fundamental-article-info/applicants-agents-article/applicants-agents/applicant/addressbook
+    306 ( 1.53/件)  fundamental-article-info/applicants-agents-article/applicants-agents/applicant/addressbook/address
+    306 ( 1.53/件)  fundamental-article-info/applicants-agents-article/applicants-agents/applicant/addressbook/address/text
+                     例: 東京都足立区鹿浜１丁目９番１４号
+    306 ( 1.53/件)  fundamental-article-info/applicants-agents-article/applicants-agents/applicant/addressbook/name
+                     例: ラク−ル薬品販売株式会社
+    218 ( 1.09/件)  fundamental-article-info/applicants-agents-article/applicants-agents/applicant/addressbook/registered-number
+                     例: 000000582
+    306 ( 1.53/件)  fundamental-article-info/applicants-agents-article/applicants-agents/applicant/addressbook@lang
+                     例: ja
+     88 ( 0.44/件)  fundamental-article-info/applicants-agents-article/applicants-agents/applicant/prefecture
+                     例: 13
+     89 ( 0.45/件)  fundamental-article-info/applicants-agents-article/applicants-agents/applicant/type-of-requester
+                     例: 2
+    228 ( 1.14/件)  fundamental-article-info/applicants-agents-article/applicants-agents/applicant@sequence
+                     例: 1
+    206 ( 1.03/件)  fundamental-article-info/applicants-agents-article/applicants-agents@sequence
+                     例: 1
+    200 ( 1.00/件)  fundamental-article-info/application-reference
+    200 ( 1.00/件)  fundamental-article-info/application-reference/document-id
+    200 ( 1.00/件)  fundamental-article-info/application-reference/document-id/country
+                     例: JP
+    200 ( 1.00/件)  fundamental-article-info/application-reference/document-id/date
+                     例: 19781102
+    200 ( 1.00/件)  fundamental-article-info/application-reference/document-id/doc-number
+                     例: 1978134483
+    200 ( 1.00/件)  fundamental-article-info/application-reference/document-id@lang
+                     例: ja
+      2 ( 0.01/件)  fundamental-article-info/application-reference/retroacted-date
+                     例: 19820329
+    200 ( 1.00/件)  fundamental-article-info/application-reference@appl-type
+                     例: 0000
+      9 ( 0.04/件)  fundamental-article-info/cited-others
+     12 ( 0.06/件)  fundamental-article-info/cited-others/nplcit
+     12 ( 0.06/件)  fundamental-article-info/cited-others/nplcit/text
+                     例: 日本放送協会編「ＮＨＫ「きょうの料理」ポケットシリーズ〈カラー版〉１７　　洋風・中国風スープ」日本放送出版協会（昭和５６
+     12 ( 0.06/件)  fundamental-article-info/cited-others/nplcit@num
+                     例: 1
+     79 ( 0.40/件)  fundamental-article-info/cited-patents
+    267 ( 1.33/件)  fundamental-article-info/cited-patents/patcit
+    267 ( 1.33/件)  fundamental-article-info/cited-patents/patcit/text
+                     例: 特開　昭５３―８１６１６（ＪＰ，Ａ）
+    267 ( 1.33/件)  fundamental-article-info/cited-patents/patcit@num
+                     例: 1
+    101 ( 0.51/件)  fundamental-article-info/dates-of-public-availability
+    101 ( 0.51/件)  fundamental-article-info/dates-of-public-availability/annual-volume-number
+                     例: 890091
+    101 ( 0.51/件)  fundamental-article-info/dates-of-public-availability/printed-with-grant
+    101 ( 0.51/件)  fundamental-article-info/dates-of-public-availability/printed-with-grant/document-id
+    101 ( 0.51/件)  fundamental-article-info/dates-of-public-availability/printed-with-grant/document-id/country
+                     例: JP
+    101 ( 0.51/件)  fundamental-article-info/dates-of-public-availability/printed-with-grant/document-id/date
+                     例: 19890426
+    101 ( 0.51/件)  fundamental-article-info/dates-of-public-availability/printed-with-grant/document-id/doc-number
+                     例: 1469541
+    101 ( 0.51/件)  fundamental-article-info/dates-of-public-availability/printed-with-grant/document-id@lang
+                     例: ja
+     87 ( 0.43/件)  fundamental-article-info/dates-of-public-availability/total-volume-number
+                     例: 2533
+    286 ( 1.43/件)  fundamental-article-info/designated-state-info
+    193 ( 0.96/件)  fundamental-article-info/designated-state-info/attribute
+                     例: E
+    286 ( 1.43/件)  fundamental-article-info/designated-state-info/designated-state
+                     例: AT
+    200 ( 1.00/件)  fundamental-article-info/detail-of-application
+    112 ( 0.56/件)  fundamental-article-info/detail-of-application/disposition-in-exam
+    112 ( 0.56/件)  fundamental-article-info/detail-of-application/disposition-in-exam/disposition-in-exam-date
+                     例: 19881214
+    112 ( 0.56/件)  fundamental-article-info/detail-of-application/disposition-in-exam/kind-of-disposition-in-exam
+                     例: A01
+    191 ( 0.95/件)  fundamental-article-info/detail-of-application/final-decision-dispatch-date
+                     例: 19881214
+    200 ( 1.00/件)  fundamental-article-info/detail-of-application/kind-of-examination
+                     例: 03
+    200 ( 1.00/件)  fundamental-article-info/detail-of-application/kind-of-final-decision-code
+                     例: 2
+    194 ( 0.97/件)  fundamental-article-info/detail-of-application/m-staff-code
+                     例: 00007057
+     26 ( 0.13/件)  fundamental-article-info/detail-of-application/public-nuisance-prevent-art-mark
+                     例: 0
+    125 ( 0.62/件)  fundamental-article-info/examined-publication-IPC-info
+    422 ( 2.11/件)  fundamental-article-info/examined-publication-IPC-info/IPC
+    422 ( 2.11/件)  fundamental-article-info/examined-publication-IPC-info/IPC/IPC-class
+                     例: 61
+    367 ( 1.83/件)  fundamental-article-info/examined-publication-IPC-info/IPC/IPC-classification
+                     例: *
+     85 ( 0.42/件)  fundamental-article-info/examined-publication-IPC-info/IPC/IPC-identification-code
+                     例: 502
+    422 ( 2.11/件)  fundamental-article-info/examined-publication-IPC-info/IPC/IPC-identification-sub-code
+                     例: 0
+      2 ( 0.01/件)  fundamental-article-info/examined-publication-IPC-info/IPC/IPC-left-mark
+                     例: (
+    422 ( 2.11/件)  fundamental-article-info/examined-publication-IPC-info/IPC/IPC-main-group
+                     例: 9
+    277 ( 1.39/件)  fundamental-article-info/examined-publication-IPC-info/IPC/IPC-right-mark
+                     例: ,
+    422 ( 2.11/件)  fundamental-article-info/examined-publication-IPC-info/IPC/IPC-section
+                     例: A
+    422 ( 2.11/件)  fundamental-article-info/examined-publication-IPC-info/IPC/IPC-separator
+                     例: /
+    422 ( 2.11/件)  fundamental-article-info/examined-publication-IPC-info/IPC/IPC-sub-group
+                     例: 70
+    422 ( 2.11/件)  fundamental-article-info/examined-publication-IPC-info/IPC/IPC-subclass
+                     例: K
+    422 ( 2.11/件)  fundamental-article-info/examined-publication-IPC-info/IPC/version-number
+                     例: 4
+      2 ( 0.01/件)  fundamental-article-info/examiner-info
+      4 ( 0.02/件)  fundamental-article-info/examiner-info/examiner
+      3 ( 0.01/件)  fundamental-article-info/examiner-info/examiner/examiner-code
+                     例: 00005750
+      4 ( 0.02/件)  fundamental-article-info/examiner-info/examiner/kind-of-examiner
+                     例: 1
+      3 ( 0.01/件)  fundamental-article-info/examiner-info/examiner/name
+                     例: 萩原　益雄
+    200 ( 1.00/件)  fundamental-article-info/intermediate-in-examination-info
+   2465 (12.32/件)  fundamental-article-info/intermediate-in-examination-info/acceptance-in-exam-type-action
+    559 ( 2.79/件)  fundamental-article-info/intermediate-in-examination-info/acceptance-in-exam-type-action/amount-of-fee
+                     例: 5400
+   2465 (12.32/件)  fundamental-article-info/intermediate-in-examination-info/acceptance-in-exam-type-action/completion-of-instructions-flag
+                     例: 0
+    145 ( 0.72/件)  fundamental-article-info/intermediate-in-examination-info/acceptance-in-exam-type-action/corresponding-mark
+                     例: A
+   2465 (12.32/件)  fundamental-article-info/intermediate-in-examination-info/acceptance-in-exam-type-action/formality-check-flag
+                     例: 0
+    174 ( 0.87/件)  fundamental-article-info/intermediate-in-examination-info/acceptance-in-exam-type-action/identification-number
+                     例: 000007242
+    543 ( 2.71/件)  fundamental-article-info/intermediate-in-examination-info/acceptance-in-exam-type-action/kind-of-fee
+                     例: 1
+   2465 (12.32/件)  fundamental-article-info/intermediate-in-examination-info/acceptance-in-exam-type-action/m-construct-date
+                     例: 19781120
+   2465 (12.32/件)  fundamental-article-info/intermediate-in-examination-info/acceptance-in-exam-type-action/m-intermediate-code
+                     例: A63
+   2465 (12.32/件)  fundamental-article-info/intermediate-in-examination-info/acceptance-in-exam-type-action/m-receipt-date
+                     例: 19781102
+     41 ( 0.20/件)  fundamental-article-info/intermediate-in-examination-info/acceptance-in-exam-type-action/opposition-number
+                     例: 1
+   2241 (11.21/件)  fundamental-article-info/intermediate-in-examination-info/acceptance-in-exam-type-action/submission-date
+                     例: 19781102
+    841 ( 4.21/件)  fundamental-article-info/intermediate-in-examination-info/dispatch-in-exam-type-action
+      6 ( 0.03/件)  fundamental-article-info/intermediate-in-examination-info/dispatch-in-exam-type-action/amount-of-fee
+                     例: 3200
+    146 ( 0.73/件)  fundamental-article-info/intermediate-in-examination-info/dispatch-in-exam-type-action/corresponding-mark
+                     例: A
+    724 ( 3.62/件)  fundamental-article-info/intermediate-in-examination-info/dispatch-in-exam-type-action/drafting-date
+                     例: 19801110
+      7 ( 0.04/件)  fundamental-article-info/intermediate-in-examination-info/dispatch-in-exam-type-action/kind-of-fee
+                     例: 1
+    841 ( 4.21/件)  fundamental-article-info/intermediate-in-examination-info/dispatch-in-exam-type-action/m-construct-date
+                     例: 19801211
+    841 ( 4.21/件)  fundamental-article-info/intermediate-in-examination-info/dispatch-in-exam-type-action/m-dispatch-date
+                     例: 19801216
+    841 ( 4.21/件)  fundamental-article-info/intermediate-in-examination-info/dispatch-in-exam-type-action/m-intermediate-code
+                     例: A131
+    283 ( 1.42/件)  fundamental-article-info/intermediate-in-examination-info/dispatch-in-exam-type-action/m-reason-for-rejection-code
+                     例: 02
+     32 ( 0.16/件)  fundamental-article-info/intermediate-in-examination-info/dispatch-in-exam-type-action/opposition-number
+                     例: 2
+   1013 ( 5.07/件)  fundamental-article-info/intermediate-in-examination-info/domestic-in-exam-type-action
+   1013 ( 5.07/件)  fundamental-article-info/intermediate-in-examination-info/domestic-in-exam-type-action/m-construct-date
+                     例: 19900809
+   1013 ( 5.07/件)  fundamental-article-info/intermediate-in-examination-info/domestic-in-exam-type-action/m-intermediate-code
+                     例: A319
+   1013 ( 5.07/件)  fundamental-article-info/intermediate-in-examination-info/domestic-in-exam-type-action/wrapper-pick-up-date
+                     例: 19900803
+     14 ( 0.07/件)  fundamental-article-info/internal-priority-info
+     14 ( 0.07/件)  fundamental-article-info/internal-priority-info/application-number
+                     例: 1989125370
+     14 ( 0.07/件)  fundamental-article-info/internal-priority-info/internal-priority-claim-date
+                     例: 19890517
+     14 ( 0.07/件)  fundamental-article-info/internal-priority-info/law
+                     例: 1
+    200 ( 1.00/件)  fundamental-article-info/invention-title
+                     例: 経皮吸収性抗炎症剤配合の水性パップ剤
+    199 ( 0.99/件)  fundamental-article-info/inventors
+    485 ( 2.42/件)  fundamental-article-info/inventors/inventor
+    485 ( 2.42/件)  fundamental-article-info/inventors/inventor/addressbook
+    485 ( 2.42/件)  fundamental-article-info/inventors/inventor/addressbook/address
+    485 ( 2.42/件)  fundamental-article-info/inventors/inventor/addressbook/address/text
+                     例: 東京都豊島区西巣鴨２丁目１４番１６号
+    485 ( 2.42/件)  fundamental-article-info/inventors/inventor/addressbook/name
+                     例: 岩城　利一郎
+    485 ( 2.42/件)  fundamental-article-info/inventors/inventor/addressbook@lang
+                     例: ja
+    485 ( 2.42/件)  fundamental-article-info/inventors/inventor@sequence
+                     例: 1
+    173 ( 0.86/件)  fundamental-article-info/invitation-to-correct-abstract
+                     例: 0
+    200 ( 1.00/件)  fundamental-article-info/law
+                     例: 1
+      2 ( 0.01/件)  fundamental-article-info/m-exception-to-lack-of-novelty-grp
+      2 ( 0.01/件)  fundamental-article-info/m-exception-to-lack-of-novelty-grp/m-application-section
+                     例: 1
+      2 ( 0.01/件)  fundamental-article-info/m-exception-to-lack-of-novelty-grp/m-exception-to-lack-of-novelty
+                     例: 平成２年８月１５日、社団法人情報処理学会発行の「第４１回（平成２年後期）全国大会講演論文集（４）」に発表
+    200 ( 1.00/件)  fundamental-article-info/number-of-claim-info
+     33 ( 0.17/件)  fundamental-article-info/number-of-claim-info/number-of-claim-after-exam
+                     例: 1
+    200 ( 1.00/件)  fundamental-article-info/number-of-claim-info/number-of-claim-in-application
+                     例: 1
+    113 ( 0.56/件)  fundamental-article-info/number-of-claim-info/number-of-claim-in-registration
+                     例: 1
+      2 ( 0.01/件)  fundamental-article-info/official-list-of-errata-info
+      2 ( 0.01/件)  fundamental-article-info/official-list-of-errata-info/annual-volume-number
+                     例: 940664
+      2 ( 0.01/件)  fundamental-article-info/official-list-of-errata-info/correction-identification
+                     例: 51
+      2 ( 0.01/件)  fundamental-article-info/official-list-of-errata-info/publication-date
+                     例: 19940413
+     14 ( 0.07/件)  fundamental-article-info/opponent-or-attorney-info
+     13 ( 0.07/件)  fundamental-article-info/opponent-or-attorney-info/attorney-info
+     13 ( 0.07/件)  fundamental-article-info/opponent-or-attorney-info/attorney-info/address
+                     例: ５４５　　　大阪府大阪市阿倍野区長池町２２番２２号　シャープ株式会社　知的財産権センター
+     13 ( 0.07/件)  fundamental-article-info/opponent-or-attorney-info/attorney-info/kind-of-attorney
+                     例: 1
+     13 ( 0.07/件)  fundamental-article-info/opponent-or-attorney-info/attorney-info/name
+                     例: 梅田　勝
+      6 ( 0.03/件)  fundamental-article-info/opponent-or-attorney-info/attorney-info/number-of-person-represented
+                     例: 1
+     13 ( 0.07/件)  fundamental-article-info/opponent-or-attorney-info/attorney-info/registered-number
+                     例: 000009662
+     13 ( 0.07/件)  fundamental-article-info/opponent-or-attorney-info/attorney-info/total-number-of-attorney
+                     例: 3
+     14 ( 0.07/件)  fundamental-article-info/opponent-or-attorney-info/opponent-info
+     14 ( 0.07/件)  fundamental-article-info/opponent-or-attorney-info/opponent-info/address
+                     例: １５３―　　東京都目黒区目黒１丁目４番１号
+     14 ( 0.07/件)  fundamental-article-info/opponent-or-attorney-info/opponent-info/name
+                     例: パイオニア株式会社
+     10 ( 0.05/件)  fundamental-article-info/opponent-or-attorney-info/opponent-info/prefecture
+                     例: 12
+      4 ( 0.02/件)  fundamental-article-info/opponent-or-attorney-info/opponent-info/registered-number
+                     例: 000000501
+     10 ( 0.05/件)  fundamental-article-info/opponent-or-attorney-info/opponent-info/type-of-requester
+                     例: 1
+     14 ( 0.07/件)  fundamental-article-info/opponent-or-attorney-info/opposition-number
+                     例: 1
+      7 ( 0.04/件)  fundamental-article-info/opposition-in-examination-info
+      7 ( 0.04/件)  fundamental-article-info/opposition-in-examination-info/number-of-opposition
+      7 ( 0.04/件)  fundamental-article-info/opposition-in-examination-info/number-of-opposition/number-of-all-opposition
+                     例: 2
+      7 ( 0.04/件)  fundamental-article-info/opposition-in-examination-info/number-of-opposition/number-of-effective-opposition
+                     例: 2
+     14 ( 0.07/件)  fundamental-article-info/opposition-in-examination-info/opposition-in-examination
+      8 ( 0.04/件)  fundamental-article-info/opposition-in-examination-info/opposition-in-examination/kind-of-decision-on-opposition
+                     例: 2
+     14 ( 0.07/件)  fundamental-article-info/opposition-in-examination-info/opposition-in-examination/opposition-date
+                     例: 19910418
+     14 ( 0.07/件)  fundamental-article-info/opposition-in-examination-info/opposition-in-examination/opposition-number
+                     例: 1
+    200 ( 1.00/件)  fundamental-article-info/original-language-flag-info
+                     例: 0
+      2 ( 0.01/件)  fundamental-article-info/parent-doc
+      2 ( 0.01/件)  fundamental-article-info/parent-doc/document-id
+      2 ( 0.01/件)  fundamental-article-info/parent-doc/document-id/country
+                     例: JP
+      2 ( 0.01/件)  fundamental-article-info/parent-doc/document-id/doc-number
+                     例: 1982043148
+      2 ( 0.01/件)  fundamental-article-info/parent-doc/document-id/kind
+                     例: 0008
+      2 ( 0.01/件)  fundamental-article-info/parent-doc/document-id@lang
+                     例: ja
+      2 ( 0.01/件)  fundamental-article-info/parent-doc/law
+                     例: 2
+     14 ( 0.07/件)  fundamental-article-info/pct-or-regional-filing-data
+     14 ( 0.07/件)  fundamental-article-info/pct-or-regional-filing-data/document-id
+     14 ( 0.07/件)  fundamental-article-info/pct-or-regional-filing-data/document-id/country
+                     例: US
+     14 ( 0.07/件)  fundamental-article-info/pct-or-regional-filing-data/document-id/doc-number
+                     例: US1987002822
+     14 ( 0.07/件)  fundamental-article-info/pct-or-regional-publishing-data
+     14 ( 0.07/件)  fundamental-article-info/pct-or-regional-publishing-data/document-id
+     14 ( 0.07/件)  fundamental-article-info/pct-or-regional-publishing-data/document-id/country
+                     例: WO
+     14 ( 0.07/件)  fundamental-article-info/pct-or-regional-publishing-data/document-id/date
+                     例: 19880519
+     14 ( 0.07/件)  fundamental-article-info/pct-or-regional-publishing-data/document-id/doc-number
+                     例: WO1988003533
+     14 ( 0.07/件)  fundamental-article-info/pct-or-regional-publishing-data/preliminary-examination-mark
+                     例: 4
+     14 ( 0.07/件)  fundamental-article-info/pct-or-regional-publishing-data/translation-submission-date
+                     例: 19880704
+     47 ( 0.23/件)  fundamental-article-info/priority-claims
+     62 ( 0.31/件)  fundamental-article-info/priority-claims/priority-claim
+     62 ( 0.31/件)  fundamental-article-info/priority-claims/priority-claim/country
+                     例: NL
+     62 ( 0.31/件)  fundamental-article-info/priority-claims/priority-claim/date
+                     例: 19830121
+     62 ( 0.31/件)  fundamental-article-info/priority-claims/priority-claim/doc-number
+                     例: 8300220
+     62 ( 0.31/件)  fundamental-article-info/priority-claims/priority-claim@kind
+                     例: international
+     62 ( 0.31/件)  fundamental-article-info/priority-claims/priority-claim@sequence
+                     例: 1
+      1 ( 0.01/件)  fundamental-article-info/public-list-of-errata-info
+      1 ( 0.01/件)  fundamental-article-info/public-list-of-errata-info/annual-volume-number
+                     例: 931251
+      1 ( 0.01/件)  fundamental-article-info/public-list-of-errata-info/correction-identification
+                     例: 34
+      1 ( 0.01/件)  fundamental-article-info/public-list-of-errata-info/publication-date
+                     例: 19930521
+    173 ( 0.86/件)  fundamental-article-info/public-order-and-good-moral-info
+                     例: 0
+    315 ( 1.57/件)  fundamental-article-info/publication-reference
+    197 ( 0.98/件)  fundamental-article-info/publication-reference/annual-volume-number
+                     例: 861462
+    197 ( 0.98/件)  fundamental-article-info/publication-reference/annual-volume-number-in-each-fld
+                     例: 95
+    315 ( 1.57/件)  fundamental-article-info/publication-reference/document-id
+    315 ( 1.57/件)  fundamental-article-info/publication-reference/document-id/country
+                     例: JP
+    315 ( 1.57/件)  fundamental-article-info/publication-reference/document-id/date
+                     例: 19800510
+    315 ( 1.57/件)  fundamental-article-info/publication-reference/document-id/doc-number
+                     例: 1980062013
+    301 ( 1.50/件)  fundamental-article-info/publication-reference/document-id/kind
+                     例: A
+    301 ( 1.50/件)  fundamental-article-info/publication-reference/document-id/name
+                     例: Published patent application
+    315 ( 1.57/件)  fundamental-article-info/publication-reference/document-id@lang
+                     例: ja
+    198 ( 0.99/件)  fundamental-article-info/publication-reference/publication-classification
+                     例: 0302
+    197 ( 0.98/件)  fundamental-article-info/publication-reference/total-volume-number
+                     例: 29472
+    197 ( 0.98/件)  fundamental-article-info/publication-reference/total-volume-number-in-each-fld
+                     例: 568
+    315 ( 1.57/件)  fundamental-article-info/publication-reference@kind-of-jp
+                     例: A
+    200 ( 1.00/件)  fundamental-article-info/renewal-date
+                     例: 20040220
+    194 ( 0.97/件)  fundamental-article-info/request-for-examination-info
+    194 ( 0.97/件)  fundamental-article-info/request-for-examination-info/request-number-for-examination
+                     例: 1
+    200 ( 1.00/件)  fundamental-article-info/unexamined-publication-IPC-info
+    792 ( 3.96/件)  fundamental-article-info/unexamined-publication-IPC-info/IPC
+    792 ( 3.96/件)  fundamental-article-info/unexamined-publication-IPC-info/IPC/IPC-class
+                     例: 61
+    691 ( 3.46/件)  fundamental-article-info/unexamined-publication-IPC-info/IPC/IPC-classification
+                     例: *
+    245 ( 1.23/件)  fundamental-article-info/unexamined-publication-IPC-info/IPC/IPC-identification-code
+                     例: 102
+    792 ( 3.96/件)  fundamental-article-info/unexamined-publication-IPC-info/IPC/IPC-identification-sub-code
+                     例: 0
+     27 ( 0.14/件)  fundamental-article-info/unexamined-publication-IPC-info/IPC/IPC-left-mark
+                     例: (
+    792 ( 3.96/件)  fundamental-article-info/unexamined-publication-IPC-info/IPC/IPC-main-group
+                     例: 9
+    541 ( 2.71/件)  fundamental-article-info/unexamined-publication-IPC-info/IPC/IPC-right-mark
+                     例: ,
+    792 ( 3.96/件)  fundamental-article-info/unexamined-publication-IPC-info/IPC/IPC-section
+                     例: A
+    792 ( 3.96/件)  fundamental-article-info/unexamined-publication-IPC-info/IPC/IPC-separator
+                     例: /
+    792 ( 3.96/件)  fundamental-article-info/unexamined-publication-IPC-info/IPC/IPC-sub-group
+                     例: 70
+    792 ( 3.96/件)  fundamental-article-info/unexamined-publication-IPC-info/IPC/IPC-subclass
+                     例: K
+    792 ( 3.96/件)  fundamental-article-info/unexamined-publication-IPC-info/IPC/version-number
+                     例: 3

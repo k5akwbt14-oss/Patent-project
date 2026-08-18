@@ -1,0 +1,85 @@
+# 狙いの会社マスタ（企業統合＝子会社を親に畳み込む方式）
+# - 業界単位で groups を増やせる構造。
+# - 表記ゆれは aliases で吸収（旧社名含む）。
+# - subsidiaries: 子会社/グループ会社。名寄せ時にその出願は親 company_id へ統合する。
+# - corporate_number: 将来の国税庁法人番号(13桁)突合フック。今回は null(スタブ)。
+#   ※ 子会社の完全な網羅は将来の法人番号突合で担保する（docs/DATA_FORMAT.md 参照）。
+#     現状はエイリアス/リストベースの主要子会社シードのみ。
+
+groups:
+  - group_id: functional_materials
+    group_name: 機能性材料・化学（第1回対象5社）
+    companies:
+      - company_id: sumitomo_chemical
+        name: 住友化学
+        corporate_number: null
+        aliases:
+          - 住友化学株式会社
+          - Sumitomo Chemical
+          - Sumitomo Chemical Co., Ltd.
+        subsidiaries:
+          - name: 住化ポリカーボネート
+            aliases: [住化ポリカーボネート株式会社]
+          - name: 田岡化学工業
+            aliases: [田岡化学工業株式会社]
+          - name: 住友化学園芸
+            aliases: [住友化学園芸株式会社]
+
+      - company_id: nitto_denko
+        name: 日東電工
+        corporate_number: null
+        aliases:
+          - 日東電工株式会社
+          - Nitto Denko
+          - Nitto Denko Corporation
+          - ニットー
+        subsidiaries:
+          - name: 日東ライフテック
+            aliases: [日東ライフテック株式会社]
+          - name: ニトムズ
+            aliases: [株式会社ニトムズ]
+
+      - company_id: toray
+        name: 東レ
+        corporate_number: null
+        aliases:
+          - 東レ株式会社
+          - Toray
+          - Toray Industries
+          - 東洋レーヨン   # 旧名
+        subsidiaries:
+          - name: 東レ・ダウコーニング
+            aliases: [東レ・ダウコーニング株式会社]
+          - name: 東レフィルム加工
+            aliases: [東レフィルム加工株式会社]
+          - name: 東レエンジニアリング
+            aliases: [東レエンジニアリング株式会社]
+
+      - company_id: fujifilm
+        name: 富士フイルム
+        corporate_number: null
+        aliases:
+          - 富士フイルム株式会社
+          - FUJIFILM
+          - Fujifilm Corporation
+          - 富士写真フイルム   # 旧名
+        subsidiaries:
+          - name: 富士フイルムビジネスイノベーション
+            aliases: [富士フイルムビジネスイノベーション株式会社, 富士ゼロックス]   # 富士ゼロックスは旧名
+          - name: 富士フイルムホールディングス
+            aliases: [富士フイルムホールディングス株式会社]
+          - name: 富士フイルム和光純薬
+            aliases: [富士フイルム和光純薬株式会社, 和光純薬工業]
+
+      - company_id: mitsui_chemicals
+        name: 三井化学
+        corporate_number: null
+        aliases:
+          - 三井化学株式会社
+          - Mitsui Chemicals
+          - Mitsui Chemicals, Inc.
+        subsidiaries:
+          - name: 三井化学東セロ
+            aliases: [三井化学東セロ株式会社]
+          - name: 三井化学アグロ
+            aliases: [三井化学アグロ株式会社]

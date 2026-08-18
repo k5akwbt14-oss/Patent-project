@@ -1,0 +1,348 @@
+# appm / SGML
+# image: P2001-25(01-01)20020327.ISO
+# record tag: <fundamental-article-info>   観測レコード数: 200
+# 異なり要素パス: 192
+
+     63 ( 0.32/件)  Paris-priority-claim-info
+     63 ( 0.32/件)  Paris-priority-claim-info/priority-claim-date
+                     例: 19790215
+     63 ( 0.32/件)  Paris-priority-claim-info/priority-claim-number
+                     例: A1189/79
+     63 ( 0.32/件)  Paris-priority-claim-info/priority-country
+                     例: AT
+      4 ( 0.02/件)  accelerated-examination-mark-inf
+                     例: 3
+      1 ( 0.01/件)  accession-of-microorganism-info
+      7 ( 0.04/件)  accession-of-microorganism-info/deposition-of-microorganism
+                     例: DSM     1851
+     46 ( 0.23/件)  amendment-under-section-17-info
+     46 ( 0.23/件)  amendment-under-section-17-info/annual-volume-number
+                     例: 880831
+     45 ( 0.23/件)  amendment-under-section-17-info/correction-identification
+                     例: 25
+     46 ( 0.23/件)  amendment-under-section-17-info/publication-classification
+                     例: 0302
+     46 ( 0.23/件)  amendment-under-section-17-info/publication-date
+                     例: 19880413
+     69 ( 0.34/件)  amendment-under-section-64-info
+     69 ( 0.34/件)  amendment-under-section-64-info/annual-volume-number
+                     例: 10040
+     69 ( 0.34/件)  amendment-under-section-64-info/correction-identification
+                     例: 45
+     68 ( 0.34/件)  amendment-under-section-64-info/publication-classification
+                     例: 0101
+     68 ( 0.34/件)  amendment-under-section-64-info/publication-date
+                     例: 20010917
+    200 ( 1.00/件)  applicant-or-attorney-info
+    216 ( 1.08/件)  applicant-or-attorney-info/applicant-info
+    216 ( 1.08/件)  applicant-or-attorney-info/applicant-info/address
+                     例: １００―　　東京都千代田区丸の内２丁目２番３号
+    107 ( 0.54/件)  applicant-or-attorney-info/applicant-info/identification-number
+                     例: 000000601
+    216 ( 1.08/件)  applicant-or-attorney-info/applicant-info/name
+                     例: 三菱電機株式会社
+    109 ( 0.55/件)  applicant-or-attorney-info/applicant-info/prefecture
+                     例: AT
+    109 ( 0.55/件)  applicant-or-attorney-info/applicant-info/type-of-requester
+                     例: 2
+    348 ( 1.74/件)  applicant-or-attorney-info/attorney-info
+    344 ( 1.72/件)  applicant-or-attorney-info/attorney-info/identification-number
+                     例: 000006699
+    348 ( 1.74/件)  applicant-or-attorney-info/attorney-info/kind-of-attorney
+                     例: 1
+      4 ( 0.02/件)  applicant-or-attorney-info/attorney-info/kind-of-attorney-qualification
+                     例: 1
+    348 ( 1.74/件)  applicant-or-attorney-info/attorney-info/name
+                     例: 葛野　信一
+    183 ( 0.92/件)  applicant-or-attorney-info/attorney-info/number-of-person-represented
+                     例: 1
+    348 ( 1.74/件)  applicant-or-attorney-info/attorney-info/total-number-of-attorney
+                     例: 1
+    131 ( 0.66/件)  designated-state-info
+     91 ( 0.46/件)  designated-state-info/attribute
+                     例: E
+    131 ( 0.66/件)  designated-state-info/designated-state
+                     例: DE
+    200 ( 1.00/件)  detail-of-application
+    172 ( 0.86/件)  detail-of-application/disposition-in-exam
+    172 ( 0.86/件)  detail-of-application/disposition-in-exam/disposition-in-exam-date
+                     例: 19821028
+    172 ( 0.86/件)  detail-of-application/disposition-in-exam/kind-of-disposition-in-exam
+                     例: A01
+    198 ( 0.99/件)  detail-of-application/examiner-code
+                     例: 00007259
+    195 ( 0.97/件)  detail-of-application/final-decision-dispatch-date
+                     例: 19821028
+    200 ( 1.00/件)  detail-of-application/kind-of-examination
+                     例: 03
+    200 ( 1.00/件)  detail-of-application/kind-of-final-decision-code
+                     例: 2
+    183 ( 0.92/件)  examined-publication-IPC-info
+    488 ( 2.44/件)  examined-publication-IPC-info/IPC
+    488 ( 2.44/件)  examined-publication-IPC-info/IPC/IPC-class
+                     例: 23
+    431 ( 2.15/件)  examined-publication-IPC-info/IPC/IPC-classification
+                     例: *
+    116 ( 0.58/件)  examined-publication-IPC-info/IPC/IPC-identification-code
+                     例: 302
+    488 ( 2.44/件)  examined-publication-IPC-info/IPC/IPC-identification-sub-code
+                     例: 0
+      9 ( 0.04/件)  examined-publication-IPC-info/IPC/IPC-left-mark
+                     例: (
+    488 ( 2.44/件)  examined-publication-IPC-info/IPC/IPC-main-group
+                     例: 1
+    286 ( 1.43/件)  examined-publication-IPC-info/IPC/IPC-right-mark
+                     例: /
+    488 ( 2.44/件)  examined-publication-IPC-info/IPC/IPC-section
+                     例: B
+    488 ( 2.44/件)  examined-publication-IPC-info/IPC/IPC-separator
+                     例: /
+    488 ( 2.44/件)  examined-publication-IPC-info/IPC/IPC-sub-group
+                     例: 08
+    488 ( 2.44/件)  examined-publication-IPC-info/IPC/IPC-subclass
+                     例: P
+    488 ( 2.44/件)  examined-publication-IPC-info/IPC/IPC-version
+                     例: 3
+    143 ( 0.71/件)  examined-publication-info
+    141 ( 0.70/件)  examined-publication-info/annual-volume-number
+                     例: 881014
+    141 ( 0.70/件)  examined-publication-info/annual-volume-number-in-each-fld
+                     例: 47
+    143 ( 0.71/件)  examined-publication-info/examined-publication-date
+                     例: 19810928
+    143 ( 0.71/件)  examined-publication-info/examined-publication-number
+                     例: 1981041367
+    141 ( 0.70/件)  examined-publication-info/publication-classification
+                     例: 1 2
+    141 ( 0.70/件)  examined-publication-info/total-volume-number
+                     例: 32136
+    141 ( 0.70/件)  examined-publication-info/total-volume-number-in-each-fld
+                     例: 534
+      3 ( 0.01/件)  examiner-info
+      3 ( 0.01/件)  examiner-info/examiner
+      3 ( 0.01/件)  examiner-info/examiner/kind-of-examiner
+                     例: 3
+    200 ( 1.00/件)  filing-info
+    200 ( 1.00/件)  filing-info/application-number
+                     例: 1973032882
+    200 ( 1.00/件)  filing-info/filing-date
+                     例: 19730322
+    200 ( 1.00/件)  filing-info/kind-of-application
+                     例: 0002
+    200 ( 1.00/件)  filing-info/law
+                     例: 1
+      3 ( 0.01/件)  filing-info/retroacted-date
+                     例: 19820329
+    200 ( 1.00/件)  intermediate-in-examination-info
+   3395 (16.98/件)  intermediate-in-examination-info/acceptance-in-exam-type-action
+    811 ( 4.05/件)  intermediate-in-examination-info/acceptance-in-exam-type-action/amount-of-fee
+                     例: 2000
+    552 ( 2.76/件)  intermediate-in-examination-info/acceptance-in-exam-type-action/completion-of-instructions-flag
+                     例: 1
+   3392 (16.96/件)  intermediate-in-examination-info/acceptance-in-exam-type-action/construct-date
+                     例: 19640101
+    228 ( 1.14/件)  intermediate-in-examination-info/acceptance-in-exam-type-action/corresponding-mark
+                     例: A
+   3395 (16.98/件)  intermediate-in-examination-info/acceptance-in-exam-type-action/formality-check-flag
+                     例: 0
+      9 ( 0.04/件)  intermediate-in-examination-info/acceptance-in-exam-type-action/identification-number
+                     例: 000000307
+   3395 (16.98/件)  intermediate-in-examination-info/acceptance-in-exam-type-action/intermediate-code
+                     例: A63
+    690 ( 3.45/件)  intermediate-in-examination-info/acceptance-in-exam-type-action/kind-of-fee
+                     例: 1
+      9 ( 0.04/件)  intermediate-in-examination-info/acceptance-in-exam-type-action/name
+                     例: 株式会社東芝
+    846 ( 4.23/件)  intermediate-in-examination-info/acceptance-in-exam-type-action/opposition-number
+                     例: 1
+   3395 (16.98/件)  intermediate-in-examination-info/acceptance-in-exam-type-action/receipt-date
+                     例: 19730322
+   2723 (13.62/件)  intermediate-in-examination-info/acceptance-in-exam-type-action/submission-date
+                     例: 19730322
+   2109 (10.54/件)  intermediate-in-examination-info/dispatch-in-exam-type-action
+      8 ( 0.04/件)  intermediate-in-examination-info/dispatch-in-exam-type-action/amount-of-fee
+                     例: 43600
+   2109 (10.54/件)  intermediate-in-examination-info/dispatch-in-exam-type-action/construct-date
+                     例: 19760617
+    250 ( 1.25/件)  intermediate-in-examination-info/dispatch-in-exam-type-action/corresponding-mark
+                     例: A
+   2109 (10.54/件)  intermediate-in-examination-info/dispatch-in-exam-type-action/dispatch-date
+                     例: 19760622
+   1816 ( 9.08/件)  intermediate-in-examination-info/dispatch-in-exam-type-action/drafting-date
+                     例: 19760506
+   2109 (10.54/件)  intermediate-in-examination-info/dispatch-in-exam-type-action/intermediate-code
+                     例: A131
+      8 ( 0.04/件)  intermediate-in-examination-info/dispatch-in-exam-type-action/kind-of-fee
+                     例: 1
+    589 ( 2.94/件)  intermediate-in-examination-info/dispatch-in-exam-type-action/opposition-number
+                     例: 1
+    219 ( 1.09/件)  intermediate-in-examination-info/dispatch-in-exam-type-action/reason-for-rejection-code
+                     例: 02
+    533 ( 2.67/件)  intermediate-in-examination-info/domestic-in-exam-type-action
+    533 ( 2.67/件)  intermediate-in-examination-info/domestic-in-exam-type-action/construct-date
+                     例: 19770526
+    533 ( 2.67/件)  intermediate-in-examination-info/domestic-in-exam-type-action/intermediate-code
+                     例: A313
+    533 ( 2.67/件)  intermediate-in-examination-info/domestic-in-exam-type-action/wrapper-pick-up-date
+                     例: 19770507
+      4 ( 0.02/件)  internal-priority-info
+      4 ( 0.02/件)  internal-priority-info/application-number
+                     例: 1985186605
+      4 ( 0.02/件)  internal-priority-info/internal-priority-claim-date
+                     例: 19850827
+      4 ( 0.02/件)  internal-priority-info/law
+                     例: 1
+     11 ( 0.06/件)  international-application-info
+     11 ( 0.06/件)  international-application-info/international-application-number
+                     例: GB8200076
+     11 ( 0.06/件)  international-application-info/international-publication-date
+                     例: 19820916
+     11 ( 0.06/件)  international-application-info/international-publication-number
+                     例: WO8203089
+      3 ( 0.01/件)  international-application-info/preliminary-examination-mark
+                     例: 0
+     11 ( 0.06/件)  international-application-info/translation-submission-date
+                     例: 19821105
+    198 ( 0.99/件)  inventor-or-creator-info
+    518 ( 2.59/件)  inventor-or-creator-info/inventor-or-creator
+    518 ( 2.59/件)  inventor-or-creator-info/inventor-or-creator/address
+                     例: オ−ストリア国ウイ−ン・チエルテスガツセ５
+    518 ( 2.59/件)  inventor-or-creator-info/inventor-or-creator/name
+                     例: オツト−・シユヴアルツ
+    179 ( 0.90/件)  invitation-to-correct-abstract
+                     例: 0
+    199 ( 0.99/件)  number-of-claim-info
+    142 ( 0.71/件)  number-of-claim-info/number-of-claim-after-exam
+                     例: 2
+    199 ( 0.99/件)  number-of-claim-info/number-of-claim-in-application
+                     例: 2
+    119 ( 0.59/件)  number-of-claim-info/number-of-claim-in-registration
+                     例: 1
+      6 ( 0.03/件)  official-list-of-errata-info
+      6 ( 0.03/件)  official-list-of-errata-info/annual-volume-number
+                     例: 930739
+      6 ( 0.03/件)  official-list-of-errata-info/correction-identification
+                     例: 52
+      6 ( 0.03/件)  official-list-of-errata-info/publication-date
+                     例: 19930430
+    276 ( 1.38/件)  opponent-or-attorney-info
+    316 ( 1.58/件)  opponent-or-attorney-info/attorney-info
+    316 ( 1.58/件)  opponent-or-attorney-info/attorney-info/address
+                     例: １００　　　東京都千代田区大手町２丁目２番１号　新大手町ビル２０６区　湯浅法律特許事務所
+    315 ( 1.57/件)  opponent-or-attorney-info/attorney-info/identification-number
+                     例: 000002770
+    316 ( 1.58/件)  opponent-or-attorney-info/attorney-info/kind-of-attorney
+                     例: 1
+    316 ( 1.58/件)  opponent-or-attorney-info/attorney-info/name
+                     例: 湯浅　恭三
+    159 ( 0.80/件)  opponent-or-attorney-info/attorney-info/number-of-person-represented
+                     例: 1
+    316 ( 1.58/件)  opponent-or-attorney-info/attorney-info/total-number-of-attorney
+                     例: 3
+    275 ( 1.38/件)  opponent-or-attorney-info/opponent-info
+    275 ( 1.38/件)  opponent-or-attorney-info/opponent-info/address
+                     例: ドイツ連邦共和国　３５５０　マールブルク　１，エミル―フォン―ベーリング―シュトラーセ　７６
+    126 ( 0.63/件)  opponent-or-attorney-info/opponent-info/identification-number
+                     例: 000000300
+    275 ( 1.38/件)  opponent-or-attorney-info/opponent-info/name
+                     例: ベーリングヴェルケ・アクチェンゲゼルシャフト
+    149 ( 0.74/件)  opponent-or-attorney-info/opponent-info/prefecture
+                     例: DE
+    149 ( 0.74/件)  opponent-or-attorney-info/opponent-info/type-of-requester
+                     例: 2
+    276 ( 1.38/件)  opponent-or-attorney-info/opposition-number
+                     例: 1
+    124 ( 0.62/件)  opposition-in-examination-info
+    124 ( 0.62/件)  opposition-in-examination-info/number-of-opposition
+    124 ( 0.62/件)  opposition-in-examination-info/number-of-opposition/number-of-all-opposition
+                     例: 5
+    124 ( 0.62/件)  opposition-in-examination-info/number-of-opposition/number-of-effective-opposition
+                     例: 5
+    264 ( 1.32/件)  opposition-in-examination-info/opposition-in-examination
+    138 ( 0.69/件)  opposition-in-examination-info/opposition-in-examination/kind-of-decision-on-opposition
+                     例: 1
+    263 ( 1.31/件)  opposition-in-examination-info/opposition-in-examination/opposition-date
+                     例: 19880812
+    264 ( 1.32/件)  opposition-in-examination-info/opposition-in-examination/opposition-number
+                     例: 1
+      3 ( 0.01/件)  patent-application-info
+      3 ( 0.01/件)  patent-application-info/kind-of-application
+                     例: 0008
+      3 ( 0.01/件)  patent-application-info/kind-of-number
+                     例: 0
+      3 ( 0.01/件)  patent-application-info/law
+                     例: 2
+      3 ( 0.01/件)  patent-application-info/number
+                     例: 1982043148
+     96 ( 0.48/件)  patent-document-info
+    235 ( 1.18/件)  patent-document-info/title-of-patent-document
+                     例: 特開　昭５９−４０８８３（ＪＰ，Ａ）
+    179 ( 0.90/件)  public-order-and-good-moral-info
+                     例: 0
+     10 ( 0.05/件)  reference-document-info
+     11 ( 0.06/件)  reference-document-info/name-of-none-patent-document
+                     例: ＴＨＲＯＭＢＯＳＩＳ　ＲＥＳＥＡＲＣＨ　Ｖｏｌ．１２　Ｎｏ．５　Ｐ．９０７〜９１０
+    163 ( 0.81/件)  registration-info
+    162 ( 0.81/件)  registration-info/annual-volume-number
+                     例: 20015
+     48 ( 0.24/件)  registration-info/publication-date
+                     例: 19900917
+    163 ( 0.81/件)  registration-info/registration-date
+                     例: 19821028
+    163 ( 0.81/件)  registration-info/registration-number
+                     例: 0001120049
+     23 ( 0.12/件)  registration-info/total-volume-number
+                     例: 655
+    200 ( 1.00/件)  renewal-date
+                     例: 20020228
+    198 ( 0.99/件)  request-for-examination-info
+    198 ( 0.99/件)  request-for-examination-info/request-number-for-examination
+                     例: 1
+    200 ( 1.00/件)  title-of-the-invention-info
+                     例: ホウデンカコウノ　セイギヨホウホウ　オヨビ　ソウチ
+     11 ( 0.06/件)  translation-publication-info
+     11 ( 0.06/件)  translation-publication-info/translation-publication-date
+                     例: 19830310
+     11 ( 0.06/件)  translation-publication-info/translation-publication-number
+                     例: 1983500366
+    200 ( 1.00/件)  unexamined-publication-IPC-info
+    590 ( 2.95/件)  unexamined-publication-IPC-info/IPC
+    590 ( 2.95/件)  unexamined-publication-IPC-info/IPC/IPC-class
+                     例: 23
+    561 ( 2.81/件)  unexamined-publication-IPC-info/IPC/IPC-classification
+                     例: *
+    121 ( 0.60/件)  unexamined-publication-IPC-info/IPC/IPC-identification-code
+                     例: 117
+    590 ( 2.95/件)  unexamined-publication-IPC-info/IPC/IPC-identification-sub-code
+                     例: 0
+     15 ( 0.07/件)  unexamined-publication-IPC-info/IPC/IPC-left-mark
+                     例: (
+    590 ( 2.95/件)  unexamined-publication-IPC-info/IPC/IPC-main-group
+                     例: 1
+    372 ( 1.86/件)  unexamined-publication-IPC-info/IPC/IPC-right-mark
+                     例: ,
+    590 ( 2.95/件)  unexamined-publication-IPC-info/IPC/IPC-section
+                     例: B
+    590 ( 2.95/件)  unexamined-publication-IPC-info/IPC/IPC-separator
+                     例: /
+    590 ( 2.95/件)  unexamined-publication-IPC-info/IPC/IPC-sub-group
+                     例: 02
+    590 ( 2.95/件)  unexamined-publication-IPC-info/IPC/IPC-subclass
+                     例: P
+    590 ( 2.95/件)  unexamined-publication-IPC-info/IPC/IPC-version
+                     例: 2
+    189 ( 0.94/件)  unexamined-publication-info
+    178 ( 0.89/件)  unexamined-publication-info/annual-volume-number
+                     例: 850530
+    178 ( 0.89/件)  unexamined-publication-info/annual-volume-number-in-each-fld
+                     例: 23
+    178 ( 0.89/件)  unexamined-publication-info/publication-classification
+                     例: 6 4
+    178 ( 0.89/件)  unexamined-publication-info/total-volume-number
+                     例: 21636
+    178 ( 0.89/件)  unexamined-publication-info/total-volume-number-in-each-fld
+                     例: 382
+    189 ( 0.94/件)  unexamined-publication-info/unexamined-publication-date
+                     例: 19741116
+    189 ( 0.94/件)  unexamined-publication-info/unexamined-publication-number
+                     例: 1974120296

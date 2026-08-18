@@ -1,0 +1,31 @@
+# searchm / XML  P2003-25(01-01)20040317-XML.ISO  300レコード
+# 値のある項目パス: 24  マッピング済み: 24  未マッピング: 0
+# 取得率（項目数ベース）: 100.0%
+
+## 取れていない項目（出現頻度の高い順）
+
+## 取れている項目
+    1.00/件  jp:search-article-info/application-reference/document-id/country
+    1.00/件  jp:search-article-info/application-reference/document-id/date
+    1.00/件  jp:search-article-info/application-reference/document-id/doc-number
+    0.43/件  jp:search-article-info/invention-title
+   20.45/件  jp:search-article-info/jp:F-term-info/jp:theme-code-F-term/jp:F-term
+    2.18/件  jp:search-article-info/jp:F-term-info/jp:theme-code-F-term/jp:F-term-additional-code
+   20.45/件  jp:search-article-info/jp:F-term-info/jp:theme-code-F-term/jp:theme-code
+    7.89/件  jp:search-article-info/jp:IPC-for-search-info/jp:IPC-for-search/jp:IPC-class
+    0.93/件  jp:search-article-info/jp:IPC-for-search-info/jp:IPC-for-search/jp:IPC-identification-code
+    7.89/件  jp:search-article-info/jp:IPC-for-search-info/jp:IPC-for-search/jp:IPC-identification-sub-code
+    7.89/件  jp:search-article-info/jp:IPC-for-search-info/jp:IPC-for-search/jp:IPC-main-group
+    7.89/件  jp:search-article-info/jp:IPC-for-search-info/jp:IPC-for-search/jp:IPC-section
+    7.89/件  jp:search-article-info/jp:IPC-for-search-info/jp:IPC-for-search/jp:IPC-separator
+    7.89/件  jp:search-article-info/jp:IPC-for-search-info/jp:IPC-for-search/jp:IPC-sub-group
+    7.89/件  jp:search-article-info/jp:IPC-for-search-info/jp:IPC-for-search/jp:IPC-subclass
+    7.89/件  jp:search-article-info/jp:IPC-for-search-info/jp:IPC-for-search/jp:version-number
+    3.85/件  jp:search-article-info/jp:examiner-free-key-word-info/jp:examiner-free-key-word/jp:free-word
+    3.85/件  jp:search-article-info/jp:examiner-free-key-word-info/jp:examiner-free-key-word/jp:theme-code
+    1.00/件  jp:search-article-info/jp:law
+    1.00/件  jp:search-article-info/jp:literature-info/jp:material-type
+    1.00/件  jp:search-article-info/jp:literature-info/jp:public-announcement-date
+    1.00/件  jp:search-article-info/jp:literature-info/jp:typically-literature-no
+    1.00/件  jp:search-article-info/jp:renewal-date
+    3.02/件  jp:search-article-info/jp:theme-code-info/jp:theme-code

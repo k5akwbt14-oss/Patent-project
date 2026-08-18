@@ -1,0 +1,25 @@
+# profile=sgml  master=appm
+# image : P2001-25(01-01)20020327.ISO
+# member: /patent/appm/contents/data0001/0001.sgm
+# レコード数: 100
+
+## 項目ごとの充足率
+  application_number           100/100  100.0%
+  application_date             100/100  100.0%
+  publication_number            94/100   94.0%
+  publication_date              94/100   94.0%
+  registration_number           91/100   91.0%
+  registration_date             91/100   91.0%
+  invention_title              100/100  100.0%
+  claim_count                   99/100   99.0%
+  claim_count_registered        61/100   61.0%
+  law                          100/100  100.0%
+  kind_of_application          100/100  100.0%
+  applicants                   100/100  100.0%
+  ipc_codes                    100/100  100.0%
+
+## 出願人の識別番号 保持率
+  なし: 56 者 (53.3%)
+  あり: 49 者 (46.7%)
+
+## 抽出例

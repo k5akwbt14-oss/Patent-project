@@ -1,0 +1,107 @@
+# パイプライン全体設定
+# パス・対象期間・出力形式をここで一元管理。実データ到着後はパスのみ差し替える。
+
+paths:
+  # 受領用HDD（特許庁バルクデータの生データ置き場）。実データ到着後はHDDのパスに変更。
+  hdd_raw: "data/sample/hdd_raw"
+  # 作業用SSDの中間ファイル（Parquet=「SSDへ圧縮」）置き場。
+  ssd_work: "data/work"
+  # 分析CSVの出力先。
+  output: "output"
+
+# 対象期間（出願年ベース）。**空欄 = 制限なし（全期間）**。
+# 2026-08-13 に「過去15年分のみ」の制約を撤廃した（docs/MASTER_PLAN.md §1）。
+# マスターには全期間を収録し、期間の絞り込みは分析時に指定する方針。
+# ★ここに数値を入れると、範囲外の年は extract で捨てられて二度と戻らない。
+#   整理標準化データは2002年から19年分あるので、安易に狭めないこと。
+period:
+  start_year:
+  end_year:
+
+# 対象権利種別。既定は特許のみ（実用新案は除外）。
+# 将来 実用新案を足す場合は ["patent", "utility_model"] とする。
+doc_types:
+  - patent
+
+# 分野（技術セグメント）メンバーシップの判定方法。分野定義は config/fields.yaml。
+#   primary: 筆頭分類(主分類)が分野コードに前方一致する特許＝その分野（既定・狭め）
+#   any    : 付与された全IPC/FIのいずれかが一致すればメンバー（広め）
+field_match: primary
+
+# チャンク処理設定（メモリ8GB以内で回すため）
+# ※チャンク境界は「更新日フォルダ単位(標準データ) / XMLファイル単位(整理標準化)」で固定。
+#   これが取込台帳(manifest)の二重取込防止キー粒度も兼ねる。将来ファイル数バッチ化する場合は
+#   parsers 側で束ねる（settings に効かないノブは置かない方針）。
+processing:
+  # true のとき tag/analyze の Polars collect を streaming エンジン(アウトオブコア寄り)で実行。
+  # 重い集計の一部は DuckDB でParquetを直接SQL集計する（8GB制約向け）。
+  streaming: true
+  # 常駐メモリがこのGBを超えたら警告（開発機8GB想定）。処理は止めない。
+  max_rss_gb: 6
+  # extract 開始前に作業SSDの空きがこのGBを下回っていたら警告。
+  # 途中でディスクフルになると数時間が無駄になるため、走らせる前に気付かせる。
+  min_free_gb: 20
+
+# 国税庁 法人番号（企業マスタの外部ID。Web URL /relationship/<法人番号A>-<法人番号B> の識別子）
+# Web-APIはアプリケーションID（申請〜発行に2週間〜1ヶ月）が要り、1回10件までで一括突合に不向き。
+# ID不要の「全件データダウンロード」(月次全件＋日次差分)を索引化して使う。
+houjin:
+  # 全件CSV/zip のパス。houjin-import --source で都度指定してもよい。
+  master_csv: ""
+  # CSV(Shift-JIS)版は cp932、Unicode版は utf-8。
+  encoding: "cp932"
+  # 0始まりの列位置。★実ファイル取得時に「リソース定義書」で必ず検証すること。
+  # houjin-import が先頭2行をサンプル表示するので、それを見て合わせる。
+  columns:
+    corporate_number: 1
+    process: 2
+    update_date: 4
+    name: 6
+    kind: 8
+    prefecture: 9
+    city: 10
+    street: 11
+    close_date: 20
+
+# 技術ポートフォリオ指標(portfolio)の設定
+portfolio:
+  # CAGR(年平均成長率)を測る直近年数。データ範囲に応じて内部でクランプする。
+  cagr_years: 5
+
+# 権利化リードタイム指標(grant_lead_time)の設定
+# 「出願→登録」は近年出願ほど「まだ登録されていない」ものが多く(right-censoring)、
+# 登録済みだけを見ると新しい年ほど短く見える強いバイアスが出る。ここはその扱いのノブ。
+grant_lead_time:
+  # データ基準日(as-of)。"" なら自動＝ min(実行日, データ中の最大観測日)。
+  # 実データ到着後はバルクデータの収録基準日(例 "2026-03-31")を明示するのが望ましい。
+  as_of: ""
+  # 打ち切り判定に使う分位。全登録済みデータのリードタイム分位を「ほぼ出揃う月数」とみなし、
+  # 観測可能期間がそれ未満の出願年に censored=True を立てる。0.9 なら「9割が出揃う月数」。
+  censor_quantile: 0.9
+  # 「出願からNヶ月以内に登録された割合」を出すNのリスト（観測期間が足りない年は null）。
+  horizons_months: [36, 60]
+  # 中央値を出すのに最低限必要な登録済み件数。これ未満のセルは統計値を null にする。
+  min_granted: 5
+
+# 個人依存度(発明者)の可視化設定
+inventor:
+  # パレート図の対象会社ID。空なら集中度(cr3)が最大の社を自動選択。
+  pareto_company: ""
+
+# 出力形式
+output_format:
+  # Excel の文字化け防止のため UTF-8 BOM 付きCSV。
+  encoding: "utf-8-sig"
+  # Googleスプレッドシート出力（スタブ。既定は無効）。
+  gsheet_enabled: false
+  # 全CSVの最終列に run_id（実行ID）を刻む。run_manifest.json と join して
+  # 「どのデータ版を・いつ抽出し・どの条件で絞ったか」を機械で辿るための鍵。
+  # false にすると列は消えるが run_manifest.json は出続ける（照合はSHA256で可能）。
+  stamp_run_id: true
+
+# 明細書本文オンデマンド取得層（本番索引には本文を混ぜない。ローカル専用）。
+# type: null(未接続/既定) | hdd(別HDDの全文) | api(JPO/商用API) ※hdd/apiは将来実装。
+docstore:
+  type: "null"
+  path: ""              # type=hdd 時の別HDD全文パス（想定）
+  cache_dir: "data/work/fulltext_cache"   # SSD側の本文キャッシュ先

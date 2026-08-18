@@ -1,0 +1,46 @@
+# registrm / XML  P2003-25(01-01)20040317-XML.ISO  300レコード
+# 値のある項目パス: 39  マッピング済み: 39  未マッピング: 0
+# 取得率（項目数ベース）: 100.0%
+
+## 取れていない項目（出現頻度の高い順）
+
+## 取れている項目
+    1.00/件  jp:registration-article-info/application-reference/document-id/country
+    1.00/件  jp:registration-article-info/application-reference/document-id/date
+    1.00/件  jp:registration-article-info/application-reference/document-id/doc-number
+    0.01/件  jp:registration-article-info/dates-of-public-availability/printed-with-grant/document-id/country
+    0.01/件  jp:registration-article-info/dates-of-public-availability/printed-with-grant/document-id/doc-number
+    1.00/件  jp:registration-article-info/invention-title
+    1.00/件  jp:registration-article-info/jp:closed-register-info/jp:register-closing-date
+    1.00/件  jp:registration-article-info/jp:date-of-expiration-info
+    1.00/件  jp:registration-article-info/jp:detail-of-registration-info/jp:cancellation-classification
+    1.00/件  jp:registration-article-info/jp:detail-of-registration-info/jp:final-date-of-duration
+    1.00/件  jp:registration-article-info/jp:detail-of-registration-info/jp:flag-of-relation-with-government
+    1.00/件  jp:registration-article-info/jp:detail-of-registration-info/jp:payment-of-annual-fee-flag
+    1.00/件  jp:registration-article-info/jp:detail-of-registration-info/jp:termination-of-right-date
+    1.00/件  jp:registration-article-info/jp:detail-of-registration-info/jp:transfer-of-closed-register-flag
+    0.00/件  jp:registration-article-info/jp:holder-of-right-or-attorney-info/jp:attorney-info/jp:kind-of-attorney
+    0.00/件  jp:registration-article-info/jp:holder-of-right-or-attorney-info/jp:attorney-info/jp:name
+    0.00/件  jp:registration-article-info/jp:holder-of-right-or-attorney-info/jp:attorney-info/registered-number
+    1.11/件  jp:registration-article-info/jp:holder-of-right-or-attorney-info/jp:holder-of-right-info/jp:address
+    1.11/件  jp:registration-article-info/jp:holder-of-right-or-attorney-info/jp:holder-of-right-info/jp:name
+    0.01/件  jp:registration-article-info/jp:holder-of-right-or-attorney-info/jp:holder-of-right-info/registered-number
+   10.92/件  jp:registration-article-info/jp:intermediate-in-registration-inf/jp:registration-action/jp:accept-payment-dispatch-date
+    0.67/件  jp:registration-article-info/jp:intermediate-in-registration-inf/jp:registration-action/jp:amount-of-fee
+   10.92/件  jp:registration-article-info/jp:intermediate-in-registration-inf/jp:registration-action/jp:corresponding-mark
+   10.92/件  jp:registration-article-info/jp:intermediate-in-registration-inf/jp:registration-action/jp:m-construct-date
+   10.92/件  jp:registration-article-info/jp:intermediate-in-registration-inf/jp:registration-action/jp:m-intermediate-code
+    1.00/件  jp:registration-article-info/jp:law
+    1.00/件  jp:registration-article-info/jp:number-of-claim-info
+    0.08/件  jp:registration-article-info/jp:priority-in-registration-info/jp:m-priority-country
+    0.08/件  jp:registration-article-info/jp:priority-in-registration-info/jp:number-of-count
+    0.08/件  jp:registration-article-info/jp:priority-in-registration-info/jp:priority-claim-date
+    1.00/件  jp:registration-article-info/jp:renewal-date
+    1.00/件  jp:registration-article-info/jp:term-of-payment-info
+    0.88/件  jp:registration-article-info/jp:trial-decision-date-info/jp:final-decision-date
+    0.12/件  jp:registration-article-info/jp:trial-decision-date-info/jp:trial-decision-date
+    1.99/件  jp:registration-article-info/publication-reference/document-id/country
+    1.99/件  jp:registration-article-info/publication-reference/document-id/date
+    1.99/件  jp:registration-article-info/publication-reference/document-id/doc-number
+    1.00/件  jp:registration-article-info/publication-reference/document-id/kind
+    1.00/件  jp:registration-article-info/publication-reference/document-id/name

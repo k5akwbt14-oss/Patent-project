@@ -1,0 +1,10 @@
+# 企業関係特許構造化・分析パイプライン 依存パッケージ
+# 本番処理は LLM API 不使用。ローカルでの軽量メタデータ抽出・分析のみ。
+polars>=1.43        # lazy/streaming でメモリ8GB以内の列指向処理
+duckdb>=1.5         # 集計・SQL。Parquet を直接クエリ可能
+lxml>=6.1           # 整理標準化データ(SGML/XML)のイテレート解析
+pyyaml>=6.0         # config(field_map/companies/settings) 読み込み
+matplotlib>=3.9     # 確認用グラフ(PNG)のテンプレ生成（将来はWeb=Chart.jsで描画）
+
+# テスト用（本番処理には不要）
+pytest>=9.0

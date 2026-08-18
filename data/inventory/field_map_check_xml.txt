@@ -1,0 +1,25 @@
+# profile=xml  master=appm
+# image : P2003-25(01-01)20040317-XML.ISO
+# member: /patent/appm/contents/data0001/0001.xml
+# レコード数: 100
+
+## 項目ごとの充足率
+  application_number           100/100  100.0%
+  application_date             100/100  100.0%
+  publication_number            86/100   86.0%
+  publication_date              86/100   86.0%
+  registration_number           48/100   48.0%
+  registration_date             48/100   48.0%
+  invention_title              100/100  100.0%
+  claim_count                  100/100  100.0%
+  claim_count_registered        49/100   49.0%
+  law                          100/100  100.0%
+  kind_of_application          100/100  100.0%
+  applicants                   100/100  100.0%
+  ipc_codes                    100/100  100.0%
+
+## 出願人の識別番号 保持率
+  なし: 88 者 (70.4%)
+  あり: 37 者 (29.6%)
+
+## 抽出例

@@ -1,0 +1,39 @@
+# registrm / SGML  P2001-25(01-01)20020327.ISO  300レコード
+# 値のある項目パス: 32  マッピング済み: 32  未マッピング: 0
+# 取得率（項目数ベース）: 100.0%
+
+## 取れていない項目（出現頻度の高い順）
+
+## 取れている項目
+    0.06/件  closed-register-info/register-closing-date
+    1.00/件  date-of-expiration-info
+    1.00/件  detail-of-registration-info/cancellation-classification
+    1.00/件  detail-of-registration-info/final-date-of-duration
+    1.00/件  detail-of-registration-info/flag-of-relation-with-government
+    1.00/件  detail-of-registration-info/payment-of-annual-fee-flag
+    0.06/件  detail-of-registration-info/termination-of-right-date
+    1.00/件  detail-of-registration-info/transfer-of-closed-register-flag
+    1.00/件  examined-publication-info/examined-publication-date
+    1.00/件  examined-publication-info/examined-publication-number
+    1.00/件  filing-info/application-number
+    1.00/件  filing-info/filing-date
+    1.00/件  filing-info/law
+    1.10/件  holder-of-right-or-attorney-info/holder-of-right-info/address
+    0.00/件  holder-of-right-or-attorney-info/holder-of-right-info/identification-number
+    1.10/件  holder-of-right-or-attorney-info/holder-of-right-info/name
+   10.08/件  intermediate-in-registration-inf/registration-action/accept-payment-dispatch-date
+    0.41/件  intermediate-in-registration-inf/registration-action/amount-of-fee
+   10.08/件  intermediate-in-registration-inf/registration-action/construct-date
+   10.08/件  intermediate-in-registration-inf/registration-action/corresponding-mark
+   10.08/件  intermediate-in-registration-inf/registration-action/intermediate-code
+    1.00/件  number-of-claim-info
+    0.16/件  priority-in-registration-info/number-of-priority
+    0.16/件  priority-in-registration-info/priority-claim-date
+    0.16/件  priority-in-registration-info/priority-country
+    1.00/件  registration-info/registration-date
+    1.00/件  registration-info/registration-number
+    1.00/件  renewal-date
+    1.00/件  term-of-payment-info
+    1.00/件  title-of-the-invention-info
+    0.80/件  trial-decision-date-info/final-decision-date
+    0.20/件  trial-decision-date-info/trial-decision-date

@@ -1,0 +1,588 @@
+{
+  "rows_sampled": 400000,
+  "seconds": 109.7,
+  "header": [
+    "law_cd",
+    "app_num",
+    "article_id",
+    "repeat_num",
+    "abpp_pri_app_num",
+    "abpp_pri_claim_dt",
+    "abpp_pri_cntry_cd",
+    "abip_intnl_pri_law_cd",
+    "abip_intnl_pri_app_num",
+    "abip_intl_app_num",
+    "abip_claim_dt",
+    "abna_newapp_app_typ",
+    "abna_newapp_law_cd",
+    "abna_newapp_app_num",
+    "abaa_appl_atty_class",
+    "abaa_appl_atty_id",
+    "abaa_change_num",
+    "abaa_req_typ",
+    "abaa_nationality_cd",
+    "abaa_pref_cd",
+    "abaa_rep_appl_id",
+    "abaa_above_appl_cnt",
+    "abaa_atty_other_cnt",
+    "abaa_atty_typ_cd",
+    "abaa_atty_qualify_cd",
+    "abaa_crrspnd_num",
+    "abii_inventor_name",
+    "abii_inventor_addr",
+    "abti_trust_typ",
+    "abti_nationality_cd",
+    "abti_name",
+    "abti_addr",
+    "abds_design_state_cd",
+    "abds_regional_patent_mk",
+    "abli_later_pri_law_cd",
+    "abli_later_pri_app_num",
+    "abli_later_pri_app_dt",
+    "abdp_mcrb_dpst_instt_id",
+    "abdp_mcrb_dpst_num",
+    "abnl_novelty_lack_art_cd",
+    "abnl_novelty_lack_content",
+    "abae_crrspnd_num",
+    "abae_appl_atty_addr",
+    "abae_appl_atty_name",
+    "abct_clmt_atty_class",
+    "abct_clmt_atty_id",
+    "abct_change_num",
+    "abct_req_typ",
+    "abct_pref_cd",
+    "abct_rep_clmt_id",
+    "abct_atty_typ_cd",
+    "abct_crrspnd_num",
+    "aban_crrspnd_num",
+    "aban_clmt_atty_addr",
+    "aban_clmt_atty_name"
+  ],
+  "article_id_counts": {
+    "aa": 133522,
+    "ae": 14868,
+    "pp": 10668,
+    "ds": 30928,
+    "na": 12378,
+    "ii": 102599,
+    "at": 36276,
+    "nl": 228,
+    "dp": 275,
+    "an": 1113,
+    "ip": 3302,
+    "ct": 48745,
+    "ga": 5019,
+    "li": 78,
+    "ti": 1
+  },
+  "filled_columns": {
+    "aa": {
+      "law_cd": 133522,
+      "app_num": 133522,
+      "article_id": 133522,
+      "repeat_num": 133522,
+      "abaa_appl_atty_class": 133518,
+      "abaa_appl_atty_id": 124517,
+      "abaa_change_num": 133522,
+      "abaa_rep_appl_id": 133522,
+      "abaa_above_appl_cnt": 133522,
+      "abaa_atty_other_cnt": 133522,
+      "abaa_atty_typ_cd": 82361,
+      "abaa_crrspnd_num": 133522,
+      "abaa_atty_qualify_cd": 29785,
+      "abaa_req_typ": 8894,
+      "abaa_nationality_cd": 13482,
+      "abaa_pref_cd": 8884
+    },
+    "ae": {
+      "law_cd": 14868,
+      "app_num": 14868,
+      "article_id": 14868,
+      "repeat_num": 14868,
+      "abaa_above_appl_cnt": 14868,
+      "abaa_atty_other_cnt": 14868,
+      "abae_crrspnd_num": 14868,
+      "abae_appl_atty_addr": 14868,
+      "abae_appl_atty_name": 14824
+    },
+    "pp": {
+      "law_cd": 10668,
+      "app_num": 10668,
+      "article_id": 10668,
+      "repeat_num": 10668,
+      "abpp_pri_claim_dt": 10668,
+      "abpp_pri_cntry_cd": 10665,
+      "abaa_above_appl_cnt": 10668,
+      "abaa_atty_other_cnt": 10668,
+      "abpp_pri_app_num": 10628
+    },
+    "ds": {
+      "law_cd": 30928,
+      "app_num": 30928,
+      "article_id": 30928,
+      "repeat_num": 30928,
+      "abaa_above_appl_cnt": 30928,
+      "abaa_atty_other_cnt": 30928,
+      "abds_design_state_cd": 30928,
+      "abds_regional_patent_mk": 19189
+    },
+    "na": {
+      "law_cd": 12378,
+      "app_num": 12378,
+      "article_id": 12378,
+      "repeat_num": 12378,
+      "abna_newapp_app_typ": 12378,
+      "abna_newapp_law_cd": 12378,
+      "abna_newapp_app_num": 12378,
+      "abaa_above_appl_cnt": 12378,
+      "abaa_atty_other_cnt": 12378
+    },
+    "ii": {
+      "law_cd": 102599,
+      "app_num": 102599,
+      "article_id": 102599,
+      "repeat_num": 102599,
+      "abaa_above_appl_cnt": 102599,
+      "abaa_atty_other_cnt": 102599,
+      "abii_inventor_name": 102599,
+      "abii_inventor_addr": 102599
+    },
+    "at": {
+      "law_cd": 36276,
+      "app_num": 36276,
+      "article_id": 36276,
+      "repeat_num": 36276,
+      "abaa_above_appl_cnt": 36276,
+      "abaa_atty_other_cnt": 36276
+    },
+    "nl": {
+      "law_cd": 228,
+      "app_num": 228,
+      "article_id": 228,
+      "repeat_num": 228,
+      "abaa_above_appl_cnt": 228,
+      "abaa_atty_other_cnt": 228,
+      "abnl_novelty_lack_content": 224,
+      "abnl_novelty_lack_art_cd": 227
+    },
+    "dp": {
+      "law_cd": 275,
+      "app_num": 275,
+      "article_id": 275,
+      "repeat_num": 275,
+      "abaa_above_appl_cnt": 275,
+      "abaa_atty_other_cnt": 275,
+      "abdp_mcrb_dpst_instt_id": 275,
+      "abdp_mcrb_dpst_num": 275
+    },
+    "an": {
+      "law_cd": 1113,
+      "app_num": 1113,
+      "article_id": 1113,
+      "repeat_num": 1113,
+      "abaa_above_appl_cnt": 1113,
+      "abaa_atty_other_cnt": 1113,
+      "aban_crrspnd_num": 1113,
+      "aban_clmt_atty_addr": 1113,
+      "aban_clmt_atty_name": 711
+    },
+    "ip": {
+      "law_cd": 3302,
+      "app_num": 3302,
+      "article_id": 3302,
+      "repeat_num": 3302,
+      "abip_intnl_pri_law_cd": 3302,
+      "abip_intnl_pri_app_num": 3302,
+      "abip_claim_dt": 3302,
+      "abaa_above_appl_cnt": 3302,
+      "abaa_atty_other_cnt": 3302
+    },
+    "ct": {
+      "law_cd": 48745,
+      "app_num": 48745,
+      "article_id": 48745,
+      "repeat_num": 48745,
+      "abaa_above_appl_cnt": 48745,
+      "abaa_atty_other_cnt": 48745,
+      "abct_clmt_atty_class": 48745,
+      "abct_clmt_atty_id": 48577,
+      "abct_change_num": 48745,
+      "abct_rep_clmt_id": 48745,
+      "abct_crrspnd_num": 48745,
+      "abct_atty_typ_cd": 31171,
+      "abct_req_typ": 10199,
+      "abct_pref_cd": 10199
+    },
+    "ga": {
+      "law_cd": 5019,
+      "app_num": 5019,
+      "article_id": 5019,
+      "repeat_num": 5019,
+      "abaa_above_appl_cnt": 5019,
+      "abaa_atty_other_cnt": 5019
+    },
+    "li": {
+      "law_cd": 78,
+      "app_num": 78,
+      "article_id": 78,
+      "repeat_num": 78,
+      "abaa_above_appl_cnt": 78,
+      "abaa_atty_other_cnt": 78,
+      "abli_later_pri_law_cd": 78,
+      "abli_later_pri_app_num": 78,
+      "abli_later_pri_app_dt": 78
+    },
+    "ti": {
+      "law_cd": 1,
+      "app_num": 1,
+      "article_id": 1,
+      "repeat_num": 1,
+      "abaa_above_appl_cnt": 1,
+      "abaa_atty_other_cnt": 1,
+      "abti_trust_typ": 1,
+      "abti_nationality_cd": 1,
+      "abti_name": 1,
+      "abti_addr": 1
+    }
+  },
+  "samples": {
+    "aa": [
+      {
+        "law_cd": "1",
+        "app_num": "1964002632",
+        "article_id": "aa",
+        "repeat_num": "1",
+        "abaa_appl_atty_class": "1",
+        "abaa_appl_atty_id": "000000320",
+        "abaa_change_num": "00000",
+        "abaa_rep_appl_id": "0",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0",
+        "abaa_atty_typ_cd": "1",
+        "abaa_crrspnd_num": "0000"
+      },
+      {
+        "law_cd": "1",
+        "app_num": "1964002632",
+        "article_id": "aa",
+        "repeat_num": "2",
+        "abaa_appl_atty_class": "2",
+        "abaa_appl_atty_id": "000006552",
+        "abaa_change_num": "00003",
+        "abaa_rep_appl_id": "0",
+        "abaa_above_appl_cnt": "1",
+        "abaa_atty_other_cnt": "0",
+        "abaa_atty_typ_cd": "1",
+        "abaa_atty_qualify_cd": "1",
+        "abaa_crrspnd_num": "0000"
+      }
+    ],
+    "ae": [
+      {
+        "law_cd": "1",
+        "app_num": "1964013037",
+        "article_id": "ae",
+        "repeat_num": "1",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0",
+        "abae_crrspnd_num": "0001",
+        "abae_appl_atty_addr": "（省略）",
+        "abae_appl_atty_name": "クラタ　タカオ"
+      },
+      {
+        "law_cd": "1",
+        "app_num": "1964013750",
+        "article_id": "ae",
+        "repeat_num": "1",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0",
+        "abae_crrspnd_num": "0001",
+        "abae_appl_atty_addr": "スイス",
+        "abae_appl_atty_name": "レムフエルダ－　メタルヴア－レン　アクチエンゲゼルシヤフト"
+      }
+    ],
+    "pp": [
+      {
+        "law_cd": "1",
+        "app_num": "1964020636",
+        "article_id": "pp",
+        "repeat_num": "1",
+        "abpp_pri_claim_dt": "19630417",
+        "abpp_pri_cntry_cd": "US",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0"
+      },
+      {
+        "law_cd": "1",
+        "app_num": "1964056924",
+        "article_id": "pp",
+        "repeat_num": "1",
+        "abpp_pri_claim_dt": "19631007",
+        "abpp_pri_cntry_cd": "US",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0"
+      }
+    ],
+    "ds": [
+      {
+        "law_cd": "1",
+        "app_num": "1980500121",
+        "article_id": "ds",
+        "repeat_num": "2",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0",
+        "abds_design_state_cd": "GB",
+        "abds_regional_patent_mk": "E"
+      },
+      {
+        "law_cd": "1",
+        "app_num": "1980500121",
+        "article_id": "ds",
+        "repeat_num": "3",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0",
+        "abds_design_state_cd": "JP"
+      }
+    ],
+    "na": [
+      {
+        "law_cd": "1",
+        "app_num": "1967000822",
+        "article_id": "na",
+        "repeat_num": "1",
+        "abna_newapp_app_typ": "04",
+        "abna_newapp_law_cd": "1",
+        "abna_newapp_app_num": "1978121950",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0"
+      },
+      {
+        "law_cd": "1",
+        "app_num": "1967001298",
+        "article_id": "na",
+        "repeat_num": "1",
+        "abna_newapp_app_typ": "04",
+        "abna_newapp_law_cd": "1",
+        "abna_newapp_app_num": "1976082637",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0"
+      }
+    ],
+    "ii": [
+      {
+        "law_cd": "1",
+        "app_num": "1971000727",
+        "article_id": "ii",
+        "repeat_num": "1",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0",
+        "abii_inventor_name": "ドナルド　フランシス　ヒ－ネイ",
+        "abii_inventor_addr": "（省略）"
+      },
+      {
+        "law_cd": "1",
+        "app_num": "1971005335",
+        "article_id": "ii",
+        "repeat_num": "1",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0",
+        "abii_inventor_name": "マ－チン　ジエイ　モ－ガン",
+        "abii_inventor_addr": "（省略）"
+      }
+    ],
+    "at": [
+      {
+        "law_cd": "1",
+        "app_num": "2013512087",
+        "article_id": "at",
+        "repeat_num": "1",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0"
+      },
+      {
+        "law_cd": "1",
+        "app_num": "2013512087",
+        "article_id": "at",
+        "repeat_num": "2",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0"
+      }
+    ],
+    "nl": [
+      {
+        "law_cd": "1",
+        "app_num": "1977123879",
+        "article_id": "nl",
+        "repeat_num": "1",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0",
+        "abnl_novelty_lack_content": "特許法第３０条第　項の規定の適用　昭和５２年０４月１８日発行日本音響学会研究発表会講演論文集に発表"
+      },
+      {
+        "law_cd": "1",
+        "app_num": "1979024297",
+        "article_id": "nl",
+        "repeat_num": "1",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0",
+        "abnl_novelty_lack_art_cd": "1",
+        "abnl_novelty_lack_content": "人工臓器　第７巻　第６号　Ｐ．１１２９～１１３２"
+      }
+    ],
+    "dp": [
+      {
+        "law_cd": "1",
+        "app_num": "1980092161",
+        "article_id": "dp",
+        "repeat_num": "1",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0",
+        "abdp_mcrb_dpst_instt_id": "ATCC",
+        "abdp_mcrb_dpst_num": "   31446"
+      },
+      {
+        "law_cd": "1",
+        "app_num": "1980092161",
+        "article_id": "dp",
+        "repeat_num": "2",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0",
+        "abdp_mcrb_dpst_instt_id": "ATCC",
+        "abdp_mcrb_dpst_num": "   31447"
+      }
+    ],
+    "an": [
+      {
+        "law_cd": "1",
+        "app_num": "1984150620",
+        "article_id": "an",
+        "repeat_num": "1",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0",
+        "aban_crrspnd_num": "0001",
+        "aban_clmt_atty_addr": "東京都練馬区",
+        "aban_clmt_atty_name": "高垣　健雄"
+      },
+      {
+        "law_cd": "1",
+        "app_num": "1987252313",
+        "article_id": "an",
+        "repeat_num": "1",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0",
+        "aban_crrspnd_num": "0001",
+        "aban_clmt_atty_addr": "アメリカ合衆国",
+        "aban_clmt_atty_name": "ブライク・インターナショナル・リミテッド"
+      }
+    ],
+    "ip": [
+      {
+        "law_cd": "1",
+        "app_num": "1985263503",
+        "article_id": "ip",
+        "repeat_num": "1",
+        "abip_intnl_pri_law_cd": "1",
+        "abip_intnl_pri_app_num": "1984248412",
+        "abip_claim_dt": "19841124",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0"
+      },
+      {
+        "law_cd": "1",
+        "app_num": "1985263503",
+        "article_id": "ip",
+        "repeat_num": "2",
+        "abip_intnl_pri_law_cd": "1",
+        "abip_intnl_pri_app_num": "1985211312",
+        "abip_claim_dt": "19850925",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0"
+      }
+    ],
+    "ct": [
+      {
+        "law_cd": "1",
+        "app_num": "1986192759",
+        "article_id": "ct",
+        "repeat_num": "1",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0",
+        "abct_clmt_atty_class": "1",
+        "abct_clmt_atty_id": "000001007",
+        "abct_change_num": "00000",
+        "abct_rep_clmt_id": "0",
+        "abct_crrspnd_num": "0000"
+      },
+      {
+        "law_cd": "1",
+        "app_num": "1986192759",
+        "article_id": "ct",
+        "repeat_num": "2",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0",
+        "abct_clmt_atty_class": "2",
+        "abct_clmt_atty_id": "100071711",
+        "abct_change_num": "00000",
+        "abct_rep_clmt_id": "0",
+        "abct_atty_typ_cd": "1",
+        "abct_crrspnd_num": "0000"
+      }
+    ],
+    "ga": [
+      {
+        "law_cd": "1",
+        "app_num": "2005076216",
+        "article_id": "ga",
+        "repeat_num": "1",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0"
+      },
+      {
+        "law_cd": "1",
+        "app_num": "2009179938",
+        "article_id": "ga",
+        "repeat_num": "1",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0"
+      }
+    ],
+    "li": [
+      {
+        "law_cd": "1",
+        "app_num": "1988003669",
+        "article_id": "li",
+        "repeat_num": "1",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0",
+        "abli_later_pri_law_cd": "1",
+        "abli_later_pri_app_num": "1989005903",
+        "abli_later_pri_app_dt": "19890117"
+      },
+      {
+        "law_cd": "1",
+        "app_num": "1990089166",
+        "article_id": "li",
+        "repeat_num": "1",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0",
+        "abli_later_pri_law_cd": "1",
+        "abli_later_pri_app_num": "1991126987",
+        "abli_later_pri_app_dt": "19910312"
+      }
+    ],
+    "ti": [
+      {
+        "law_cd": "1",
+        "app_num": "2014186251",
+        "article_id": "ti",
+        "repeat_num": "1",
+        "abaa_above_appl_cnt": "0",
+        "abaa_atty_other_cnt": "0",
+        "abti_trust_typ": "3",
+        "abti_nationality_cd": "JP",
+        "abti_name": "パナソニック株式会社",
+        "abti_addr": "大阪府門真市"
+      }
+    ]
+  }
+}
